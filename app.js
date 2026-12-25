@@ -466,7 +466,7 @@
   const isFixed = () => S.mode.startsWith('fix');
   const inFavs = e => (S.prefs.favs || []).some(f => L.favKey(f) === L.favKey(e));
   function openSheet(e, mode = '', home) {
-    S.mode = mode; S.edit = mode === 'edit' || mode === 'fixedit' ? e : null; fromHome = !!home; sheetPicked = !!(S.edit || e.cat);
+    S.mode = mode; S.edit = mode === 'edit' || mode === 'fixedit' ? e : null; fromHome = !!home; sheetPicked = !!(S.edit || e.cat); S.catTouched = !!S.edit; forget('f');
     S.side = L.isIncome(e) ? 'in' : 'out';
     $('f-amt').value = L.calcNote(e.eq, e.amt) || (e.amt === 0 || e.amt ? e.amt : ''); rSum(); $('f-place').value = e.place || ''; $('f-note').value = e.note || '';
     S.pre = !S.edit && e.inv ? { inv: e.inv, items: e.items || '', seller: e.seller || '' } : null;
@@ -516,7 +516,7 @@
     const c = $('f-note').value.trim() ? L.parseQuick($('f-note').value, { now: now(), cats: cats() }).cat : defaultCat();
     if (c !== pickedCat()) { rCats(c); rPlaces(); rSheet(); }
   };
-  $('f-cats').onchange = () => { sheetPicked = true; rPlaces(); rSheet(); };
+  $('f-cats').onchange = () => { sheetPicked = S.catTouched = true; rPlaces(); rSheet(); };
   $('f-cats').onclick = ev => { if (ev.target.id === 'f-more') { $('newcat').hidden = false; $('f-newcat').focus(); } };
   $('newcat-go').onclick = async () => {
     const name = $('f-newcat').value.trim(); if (!name || S.state !== 'ok') return;
@@ -563,6 +563,7 @@
     $('sheet').close();
     if (S.pre) say('記好了');
     await remember(share.who);
+    await keepGeo(e);
     if (Object.keys(patch).length && !await savePrefs(patch)) return;
     toast((old ? '改好了' : zero ? `${cat(e.cat).name}記為沒花錢` : `記下 ${title(e)} ${nt(amt)}`) + extra + crossed(was), async () => { if (await revert(ch)() && Object.keys(back).length) savePrefs(back); });
   }
@@ -577,6 +578,52 @@
     }
     const ch = [{ id: e.id, before: e, after: null }]; if (await commit(ch)) { $('sheet').close(); toast('刪掉了', revert(ch)); }
   };
+
+  // ---- 定位選店家 ----
+  // loc 是這個視窗裡定到的位置 { pos, pick: 點選的店, list }；換了視窗就丟掉，晚到的結果不理
+  let loc = null;
+  const forget = k => { loc = null; $(k + '-near-say').textContent = ''; $(k + '-near-list').innerHTML = ''; };
+  async function findNear(k) {
+    const me = loc = { pos: null, pick: null, list: [] }, say = t => { $(k + '-near-say').textContent = t; };
+    const show = l => { me.list = l; $(k + '-near-list').innerHTML = l.map((s, i) => `<button type="button" data-near="${i}" aria-pressed="${s.n === $(k + '-place').value}">${esc(s.n)}<small>${s.m}m</small></button>`).join(''); };
+    say('定位中…'); show([]);
+    try { me.pos = await Near.where(); } catch (e) { if (loc === me) say(e.message === 'denied' ? '沒有定位權限，請到手機設定允許' : '抓不到位置'); return; }
+    if (loc !== me) return;
+    const mine = L.nearMine(S.prefs.geo, me.pos); show(mine); say('找附近的店…');
+    let found = [], failed = false;
+    try { found = L.places(await Near.search(me.pos), me.pos); } catch { failed = true; }
+    if (loc !== me) return;
+    const all = [...mine, ...found.filter(s => !mine.some(x => x.n === s.n))].slice(0, 12);
+    show(all); say(failed ? '查不到附近的店' + (mine.length ? '' : '，請自己打') : !all.length ? '附近沒找到。打一次店名，下次就有' : found.length ? '店家資料 © OpenStreetMap' : '');
+  }
+  // 點一家店：填店名，沒自己選過分類的話照店的種類換
+  function pickNear(k, b) {
+    const s = loc?.list[+b.dataset.near]; if (!s) return;
+    loc.pick = s; $(k + '-place').value = s.n;
+    for (const x of $(k + '-near-list').children) x.setAttribute('aria-pressed', x === b);
+    const c = s.cat || L.guess(s.n);
+    return ['breakfast', 'lunch', 'dinner', 'food'].includes(c) ? mealNow() : cats().some(x => x.id === c) ? c : '';
+  }
+  // 今天記的、有定位過的，記住這家店在哪，下次在附近就排最前面
+  function keepGeo(e) {
+    if (!loc?.pos || !e.place || e.d !== today()) return true;
+    const at = loc.pick?.n === e.place ? loc.pick : loc.pos, spot = { n: e.place, la: +at.la.toFixed(4), lo: +at.lo.toFixed(4), cat: e.cat };
+    return savePrefs({ geo: [...(S.prefs.geo || []).filter(g => !(g.n === spot.n && L.meters(g, spot) < 200)), spot].slice(-200) });
+  }
+  $('f-near').onclick = () => findNear('f');
+  $('sp-near').onclick = () => findNear('sp');
+  $('f-near-list').onclick = ev => {
+    const b = ev.target.closest('[data-near]'), c = b && pickNear('f', b); if (!b) return;
+    if (c && !S.catTouched && S.side === 'out') { rCats(c); rSheet(); }
+    rPlaces();
+  };
+  $('sp-near-list').onclick = ev => { const b = ev.target.closest('[data-near]'), c = b && pickNear('sp', b); if (c && !sp.catTouched) $('sp-cat').value = c; };
+  $('sp-cat').onchange = () => { sp.catTouched = true; };
+  $('n-near').onclick = () => {
+    openSheet({ ...draft(), t: '' }, '', true); S.catTouched = catPicked;
+    document.activeElement.blur(); $('w-place').scrollIntoView({ block: 'center' }); findNear('f'); // 收起鍵盤，才看得到清單
+  };
+  $('st-geo-clear').onclick = async () => { if (await savePrefs({ geo: [] })) toast('清掉了'); };
 
   // ---- 聚餐分帳 ----
   // sp.people 是一起吃的人（'' 是我）；每個品項的 w 空著代表大家分
@@ -597,7 +644,7 @@
     $('sp-total').value = e.amt && e.amt !== spLines().reduce((n, l) => n + l.a, 0) ? e.amt : '';
     $('sp-name').value = ''; $('sp-place').value = e.place || ''; $('sp-date').value = e.d || today(); $('sp-date').max = L.addDays(today(), 366);
     $('sp-cat').innerHTML = cats().map(c => opt(c, e.cat && !L.isIncome(e) ? e.cat : mealNow())).join('');
-    $('sp-del').hidden = !old; $('sp-save').textContent = old ? '存好' : '記下';
+    $('sp-del').hidden = !old; $('sp-save').textContent = old ? '存好' : '記下'; forget('sp');
     rSpWho(); rSpLines(); rSpOut(); $('splitd').showModal(); $('sp-body').scrollTop = 0;
   }
   function rSpWho() {
@@ -674,6 +721,7 @@
     if (pre.inv && !old) say('記好了');
     $('splitd').close();
     await remember(...others.map(x => x.who));
+    await keepGeo(e);
     const left = others.filter(x => !got[x.who]).reduce((n, x) => n + x.a, 0);
     toast(`記下 ${title(e)}，別人欠你 ${nt(left)}` + crossed(was), revert(ch));
   };
@@ -694,18 +742,19 @@
   $('f-split').onclick = () => {
     const amt = L.calc(plus($('f-amt'))), old = S.edit, home = fromHome;
     const e = { ...(old || S.pre || {}), d: $('f-date').value || today(), amt: amt > 0 ? amt : 0, cat: pickedCat(), place: $('f-place').value.trim(), note: $('f-note').value.trim(), other: $('f-other-on').checked ? 1 : 0, who: $('f-who').value.trim() };
-    $('sheet').close(); openSplit(e, old, home);
+    const at = loc; $('sheet').close(); openSplit(e, old, home); loc = at; // 剛剛定到的位置帶過去
   };
 
   // ---- 設定 ----
   function rSet() {
     rSync();
-    $('st-rem').textContent = !S.sync.linked ? '連接 GitHub 後才會提醒' : '沒記才提醒，改時間隔天生效';
+    $('st-rem').textContent = !S.sync.linked ? '連接 GitHub 後才會提醒' : '沒記才提醒，欠款併在最後一次。改時間隔天生效';
     const fx = S.prefs.fixed || [], fl = favs();
     $('st-fixed').innerHTML = fx.map(f => `<button class="row" data-fixed="${esc(f.id)}"><span class="tag ${L.isIncome(f) ? 'inc' : ''}" aria-hidden="true">${f.day}</span><span><strong>${esc(title(f))}</strong><em>每月 ${f.day} 號，${nextText(f)}</em></span><span class="num">${L.isIncome(f) ? '+' : ''}${nt(f.amt)}</span></button>`).join('') || '<p class="mute">房租、訂閱這類，設一次自動記</p>';
     const owes = new Map(groups().map(g => [g.who, g]));
     $('st-people').innerHTML = people().map(n => { const g = owes.get(n); return `<div class="inline" style="align-items:center"><span style="flex:1">${esc(n)} <span class="mute">${g ? g.left ? `還欠 ${nt(g.left)}` : '都還清了' : ''}</span></span><button class="warn" data-unperson="${esc(n)}" aria-label="移除 ${esc(n)}">移除</button></div>`; }).join('') || '<p class="mute">代墊時打的名字會出現在這</p>';
     $('st-favs').innerHTML = fl.map((f, i) => `<div class="inline" style="align-items:center"><span style="flex:1">${esc(f.note || f.place)} <b class="num">${nt(f.amt)}</b></span><button class="warn" data-unfav="${i}" aria-label="移除 ${esc(f.note || f.place)}">移除</button></div>`).join('') + '<p class="mute">記 3 次會自動出現</p>';
+    const spots = (S.prefs.geo || []).length; $('st-geo').hidden = !spots; $('st-geo-n').textContent = `${spots} 個，存在你的紀錄裡`;
     const own = S.prefs.cats || [];
     $('st-cats').innerHTML = own.length ? own.map(c => `<div class="inline" style="align-items:center"><span style="flex:1">${esc(c.name)}</span><button class="warn" data-delcat="${esc(c.id)}">刪除</button></div>`).join('') + '<p class="mute">刪除後歸到「其他」</p>' : '<p class="mute">記帳時點「＋ 自訂」新增</p>';
   }
@@ -725,10 +774,18 @@
     if (await savePrefs({ rem })) toast(S.sync.linked ? '存好了，隔天生效' : '連接 GitHub 後才提醒');
   }
   $('st-rems').onchange = saveRem;
+  function rOwe() { const r = L.oweRule(S.prefs); $('st-owe-days').value = r.days; $('st-owe-on').checked = r.on; $('st-owe').classList.toggle('no', !r.on); }
+  async function saveOwe() {
+    const old = L.oweRule(S.prefs), owe = { on: $('st-owe-on').checked, days: +$('st-owe-days').value };
+    $('st-owe').classList.toggle('no', !owe.on);
+    if (owe.on === old.on && owe.days === old.days) return;
+    if (await savePrefs({ owe })) toast(S.sync.linked ? '存好了' : '連接 GitHub 後才提醒');
+  }
+  $('st-owe').onchange = saveOwe;
   function openSet(at) {
     const b = S.prefs.budget || {}, by = Object.fromEntries((b.by || []).map(x => [x.c, x.amt]));
     $('st-total').value = b.total || ''; $('st-by').innerHTML = cats().map(c => `<label>${esc(c.name)}<input inputmode="numeric" data-lim="${esc(c.id)}" id="lim-${esc(c.id)}" placeholder="不限" value="${by[c.id] || ''}"></label>`).join('');
-    $('st-more').open = !!(b.by || []).length; rRem(); rSet(); $('setd').showModal(); $('st-body').scrollTop = 0; if (at) $(at).focus();
+    $('st-more').open = !!(b.by || []).length; rRem(); rOwe(); rSet(); $('setd').showModal(); $('st-body').scrollTop = 0; if (at) $(at).focus();
   }
   async function saveBudget() {
     const b = { total: +digits($('st-total')) || 0, by: [...document.querySelectorAll('[data-lim]')].map(i => ({ c: i.dataset.lim, amt: +digits(i) || 0 })).filter(x => x.amt) };
@@ -736,7 +793,7 @@
     if (JSON.stringify([b.total, b.by]) !== JSON.stringify([old.total || 0, old.by || []])) await savePrefs({ budget: b });
   }
   $('st-bud').onchange = saveBudget; $('st-bud').oninput = ev => digits(ev.target);
-  $('setd').addEventListener('close', () => { saveBudget(); saveRem(); }); // iPhone 上直接按「完成」時，欄位可能還沒觸發 change
+  $('setd').addEventListener('close', () => { saveBudget(); saveRem(); saveOwe(); }); // iPhone 上直接按「完成」時，欄位可能還沒觸發 change
   $('open-set').onclick = () => openSet();
   $('open-find').onclick = () => { S.qcat = ''; go('list'); $('q').focus(); };
   // iPhone 放到主畫面後不能直接下載，改叫出「分享」讓人存到檔案

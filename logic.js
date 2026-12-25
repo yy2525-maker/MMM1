@@ -315,6 +315,38 @@ const L = (() => {
     return e.other > 0 ? [{ who: e.who || '', a: Math.min(e.other, e.amt), got: e.got || '' }] : [];
   }
 
+  // ---- 欠款提醒 ----
+  // prefs.owe = { on, days }，沒設定過就是開著、滿 7 天
+  const oweRule = prefs => ({ on: prefs?.owe?.on !== false, days: [3, 7, 14, 30].includes(prefs?.owe?.days) ? prefs.owe.days : 7 });
+  // 最舊那筆已經放滿天數的人：欠的總額和放了幾天，放最久的排前面
+  function overdue(list, prefs, today) {
+    const rule = oweRule(prefs), by = new Map();
+    if (!rule.on) return [];
+    for (const e of list) for (const x of debts(e)) {
+      if (x.got) continue;
+      const p = by.get(x.who) || { who: x.who, amt: 0, days: 0 };
+      p.amt += x.a; p.days = Math.max(p.days, dayDiff(today, e.d)); by.set(x.who, p);
+    }
+    return [...by.values()].filter(p => p.days >= rule.days).sort((a, b) => b.days - a.days);
+  }
+
+  // ---- 附近的店 ----
+  function meters(a, b) { const k = Math.PI / 180, x = (b.lo - a.lo) * k * Math.cos((a.la + b.la) / 2 * k), y = (b.la - a.la) * k; return Math.round(Math.hypot(x, y) * 6371000); }
+  // 自己記過、150 公尺內的店
+  const nearMine = (geo, pos) => (geo || []).map(g => ({ n: g.n, la: g.la, lo: g.lo, cat: g.cat || '', m: meters(pos, g) })).filter(g => g.m <= 150).sort((a, b) => a.m - b.m);
+  const KIND = { restaurant: 'food', fast_food: 'food', food_court: 'food', bakery: 'food', cafe: 'drink', ice_cream: 'drink', bar: 'drink', pub: 'drink', beverages: 'drink', coffee: 'drink', tea: 'drink', confectionery: 'drink', supermarket: 'daily', chemist: 'daily', variety_store: 'daily', pharmacy: 'health', clinic: 'health', dentist: 'health', doctors: 'health', hospital: 'health', cinema: 'fun', fuel: 'transit', clothes: 'shop', shoes: 'shop', department_store: 'shop', mall: 'shop', electronics: 'shop' };
+  // Photon 回來的 GeoJSON → 店名、座標、距離、大概的分類
+  function places(json, pos) {
+    const out = [], seen = new Set();
+    for (const f of json?.features || []) {
+      const p = f.properties || {}, c = f.geometry?.coordinates, n = String(p.name || '').trim().slice(0, 30);
+      if (!n || !c) continue;
+      const s = { n, la: c[1], lo: c[0], cat: KIND[p.osm_value] || '' }; s.m = meters(pos, s);
+      if (s.m <= 300) out.push(s);
+    }
+    return out.sort((a, b) => a.m - b.m).filter(s => !seen.has(s.n) && seen.add(s.n)).slice(0, 12);
+  }
+
   // ---- 統計 ----
   function period(kind, off, today) {
     let a, b;
@@ -434,12 +466,13 @@ const L = (() => {
   // 某一餐的提醒到了，要說什麼。只有當天最後一次提醒會補說前面沒記的餐和預算；關掉提醒的餐不說
   function remind(months, prefs, today, id) {
     const on = reminders(prefs).filter(r => r.on).sort((a, b) => late(a.at).localeCompare(late(b.at))), me = on.find(r => r.id === id);
-    if (!me) return { missing: [], budget: [] };
+    if (!me) return { missing: [], budget: [], owed: [] };
     const last = on[on.length - 1] === me, s = status(months, prefs, today), ask = last ? on : [me];
-    return { at: me.at, missing: MEALS.filter(m => ask.some(r => r.id === m.id) && s.missing.includes(m.name)).map(m => m.name), budget: last ? s.budget : [] };
+    const list = Object.values(months).flatMap(m => Object.entries(m).filter(([, e]) => !e.x).map(([id, e]) => ({ ...e, id })));
+    return { at: me.at, missing: MEALS.filter(m => ask.some(r => r.id === m.id) && s.missing.includes(m.name)).map(m => m.name), budget: last ? s.budget : [], owed: last ? overdue(list, prefs, today) : [] };
   }
   function niceMax(v) { if (v <= 0) return 100; const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 4, 5, 10].map(k => k * p).find(x => x >= v); }
 
-  return { CATS, INCOME, isIncome, mine, shares, ate, debts, parseQr, MEALS, addMonth, dayIn, fixedId, dueFixed, pendingFixed, firstMonth, nextFixed, budget, favKey, frequent, savings, search, status, monthly, reminders, remind, tidy, calc, isCalc, calcNote, ymd, toDate, addDays, dayDiff, wd, md, readDay, guess, guessInvoice, shopKey, sameShop, parseQuick, decode, parseInvoices, findDupes, merge, period, stats, total, niceMax, mealAt };
+  return { CATS, INCOME, isIncome, mine, shares, ate, debts, oweRule, overdue, meters, nearMine, places, parseQr, MEALS, addMonth, dayIn, fixedId, dueFixed, pendingFixed, firstMonth, nextFixed, budget, favKey, frequent, savings, search, status, monthly, reminders, remind, tidy, calc, isCalc, calcNote, ymd, toDate, addDays, dayDiff, wd, md, readDay, guess, guessInvoice, shopKey, sameShop, parseQuick, decode, parseInvoices, findDupes, merge, period, stats, total, niceMax, mealAt };
 })();
 if (typeof module !== 'undefined') module.exports = L;

@@ -14,10 +14,12 @@ function api(p) { // 讀不到就丟錯，沒有這個檔案回 null
   if (/404|Not Found/.test(r.stdout + r.stderr)) return null;
   throw new Error((r.stderr || r.stdout || String(r.error)).trim().slice(0, 300));
 }
-function load(day, yms = [day.slice(0, 7)]) {
+const everyMonth = () => (api(`repos/${REPO}/contents/months`) || []).map(f => f.name.slice(0, 7)).filter(ym => /^\d{4}-\d\d$/.test(ym));
+function load(day, which) { // which：要讀哪幾個月，給函式就看設定決定，沒給只讀這個月
   if (!api(`repos/${REPO}`)) throw new Error('看不到儲存庫，可能是權限'); // 沒權限也是 404，不能當成沒有設定
-  const file = p => api(`repos/${REPO}/contents/${p}`);
-  return { months: Object.fromEntries(yms.map(ym => [ym, file(`months/${ym}.json`)?.e || {}])), prefs: file('prefs.json') || {}, plan: file(PLAN) || {} };
+  const file = p => api(`repos/${REPO}/contents/${p}`), prefs = file('prefs.json') || {};
+  const yms = typeof which === 'function' ? which(prefs) : which || [day.slice(0, 7)];
+  return { months: Object.fromEntries(yms.map(ym => [ym, file(`months/${ym}.json`)?.e || {}])), prefs, plan: file(PLAN) || {} };
 }
 function savePlan(prefs) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jz-')), git = (...a) => { const r = spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', timeout: 60000 }); if (r.status) throw new Error(`git ${a[0]}：${r.stderr.trim().slice(0, 300)}`); return r.stdout; };
@@ -55,7 +57,8 @@ if (cmd === 'month') {
   console.log(JSON.stringify({ saved: savePlan(load(day).prefs) }));
 } else if (cmd === 'check' && (id === 'sync' || NAMES[id])) {
   const out = { message: '', changes: [] };
-  let data; try { data = load(day); } catch (e) { out.error = e.message; }
+  // 欠款可能是好幾個月前的，要提醒欠款時每個月都讀
+  let data; try { data = load(day, p => id !== 'sync' && L.oweRule(p).on ? [...new Set([...everyMonth(), day.slice(0, 7)])] : [day.slice(0, 7)]); } catch (e) { out.error = e.message; }
   if (!data) {
     if (id !== 'sync') out.message = `${NAMES[id]}提醒：現在讀不到你的紀錄，如果${NAMES[id]}還沒記，記得補上：${SITE}`;
   } else {
@@ -68,6 +71,7 @@ if (cmd === 'month') {
     if (r?.at && late(clock) >= late(r.at)) { // 時間改到今天晚一點的話先不說，排程改好後會再叫一次
       const say = [];
       if (r.missing.length) say.push(`${r.missing.join('、')}還沒記。`);
+      if (r.owed.length) say.push(`${r.owed.slice(0, 5).map(p => `${p.who || '有人'} ${money(p.amt)}（${p.days} 天）`).join('、')}${r.owed.length > 5 ? ` 等 ${r.owed.length} 人` : ''}還沒還。`);
       for (const b of r.budget) say.push(b.level === 'over' ? `${b.name}已經超過 ${money(b.left)}。` : `${b.name}快到上限，還剩 ${money(b.left)}。`);
       if (say.length) out.message = `每天 ${r.at} 提醒：${say.join('')}${SITE}`;
     }
