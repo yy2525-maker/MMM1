@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>記帳機器人</title>
+<meta name="claude:search" content="手機與電腦都能用的個人記帳工具。手動填買了什麼、金額和分類記下花費，便當盒畫面顯示早餐、午餐、晚餐記了沒，並有每週與每月花費分析。可匯入財政部雲端發票 CSV，標出疑似重複的紀錄讓人合併。黃底、白底、黑字的簡約風格，類似記帳 App、expense tracker。可設每月預算、固定支出、常買按鈕，並看每月存下多少。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500..800&display=swap" media="print" onload="this.media='all'">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#181715);--ink:light-dark(#1f1c17,#f4f1ea);--mute:light-dark(#66615a,#aba69c);
+--soft:light-dark(#f3f3f1,#262421);--line:light-dark(#e3e2de,#383530);
+--yolk:light-dark(#ffd23f,#e6b62c);--on:#1f1c17;--on2:#54471c;--box:#1f1c17;--cell:#fffdf6;
+--red:light-dark(#c9341b,#ff8a70);--redbg:light-dark(#ffe9e3,#46231b);
+--round:"Chiron GoRound TC","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+@supports not (color:light-dark(#000,#fff)){:root{--bg:#fff;--ink:#1f1c17;--mute:#66615a;--soft:#f3f3f1;--line:#e3e2de;--yolk:#ffd23f;--red:#c9341b;--redbg:#ffe9e3}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}
+ul{list-style:none}
+h1,h2,h3,.num{font-family:var(--round)}
+h1{font-size:clamp(27px,7.4vw,40px);line-height:1.16;font-weight:800;text-wrap:balance}
+h2{font-size:20px;font-weight:800;line-height:1.3}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;min-height:44px;padding:0 14px;border-radius:14px}
+:focus-visible{outline:3px solid light-dark(#1f1c17,#fff);outline-offset:2px}
+input,select,textarea{width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg);padding:10px 14px;font-size:16px;-webkit-appearance:none;appearance:none}
+textarea{min-height:110px;resize:vertical;display:block}
+.num{font-variant-numeric:tabular-nums;font-weight:700}
+.mute{color:var(--mute);font-size:14px}
+.solid{background:var(--ink);color:var(--bg);font-weight:700}
+.ghost{background:var(--soft);font-weight:600}
+.solid:disabled{opacity:.35;cursor:default}
+.warn{color:var(--red);font-weight:700}
+
+main{flex:1;overflow-y:auto;overflow-x:clip;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.pad{padding-inline:max(18px,env(safe-area-inset-left)) max(18px,env(safe-area-inset-right));max-width:1080px;margin-inline:auto;width:100%}
+.top{background:var(--yolk);color:var(--on);padding-top:env(safe-area-inset-top)}
+.top :focus-visible{outline-color:#1f1c17}
+.top .pad{padding-block:18px 24px}
+.top .mute{color:var(--on2)}
+.bar{display:flex;align-items:center;gap:12px;min-height:44px;margin-bottom:14px}
+.bar b{font-family:var(--round);font-weight:700;margin-right:auto}
+.bar button{padding:0 12px;font-weight:600;background:#1f1c1714}
+.bot{width:44px;height:44px;flex:none}
+.bot .eye{transform-box:fill-box;transform-origin:center;animation:blink 5s infinite}
+@keyframes blink{0%,95%,100%{transform:scaleY(1)}97.5%{transform:scaleY(.1)}}
+.body{padding-block:22px 40px}
+
+/* 便當盒 */
+.bento{background:var(--box);border-radius:26px;padding:8px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px}
+.bento button{background:#3b362d;color:#fffdf6;border-radius:19px;padding:10px;min-height:134px;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:2px}
+.bento button.on{background:var(--cell);color:#1f1c17}
+.bento :focus-visible{outline-color:var(--yolk)}
+.bento svg{width:100%;height:48px;margin-bottom:auto}
+.bento span{font-size:14px;font-weight:600}
+.bento .num{font-size:20px;line-height:1.25;overflow-wrap:anywhere}
+.bento small{font-size:13px;opacity:.8;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.off .f{fill:none;stroke:#8d8472;stroke-width:2.5;stroke-dasharray:5 5}.off .h{display:none}
+
+.say{display:grid;grid-template-columns:minmax(0,1fr) 118px;gap:12px 8px;align-items:end;margin-top:10px}
+.say label{font-size:14px;font-weight:600;color:var(--mute);display:grid;gap:4px}
+.say input,.say select{border:2px solid var(--ink);min-height:52px;font-size:17px;color:var(--ink);font-weight:500}
+.say #n-amt{font-family:var(--round);font-weight:700}
+.say button{min-height:52px;font-size:17px}
+.more{display:flex;align-items:center;gap:12px;margin-top:10px}.more button{flex:none;font-size:15px}
+.hint{flex:1;font-size:14px;color:var(--mute);text-wrap:pretty}.hint b{color:var(--ink)}
+.cols{display:grid;gap:28px}
+.head{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+.head h2{margin-right:auto}
+.row{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;padding:10px 0;border-radius:10px;min-height:64px}
+.tag{width:40px;height:40px;border-radius:13px;background:var(--soft);display:grid;place-items:center;font-family:var(--round);font-weight:700;font-size:16px}
+.tag.eat{background:var(--yolk);color:var(--on)}
+.row strong{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row em{font-style:normal;display:block;font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .num{font-size:18px}
+.dup{color:var(--red);font-weight:700}
+.empty{padding:26px 18px;background:var(--soft);border-radius:18px;color:var(--mute);text-align:center;text-wrap:balance}
+.alert{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--redbg);color:var(--red);border-radius:16px;padding:12px 16px;font-weight:700;margin-bottom:22px}
+.alert::after{content:"查看";margin-left:auto;text-decoration:underline;text-underline-offset:3px;flex:none}
+
+#budget:empty,#favs:empty,#m-inc:empty,#p-bud:empty,#save:empty{display:none}
+.bud{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:4px 10px;width:100%;text-align:left;padding:14px 4px 0;border-radius:10px;font-weight:600}
+.bud .num{font-size:24px;line-height:1.2}
+.bud>i{grid-column:1/-1;height:10px;border-radius:5px;background:#1f1c1726;overflow:hidden}.bud>i i{display:block;height:100%;background:#1f1c17;border-radius:5px}
+.bud.near>i i,.bud.over>i i{background:#a3240f}
+.bud small,.bud em{grid-column:1/-1;font-size:14px;font-weight:500;color:var(--on2)}.bud em{font-style:normal;font-weight:700;color:#8a1c08}
+.budset{margin-top:12px;font-weight:600;padding:0 4px;text-decoration:underline;text-underline-offset:4px}
+#favs{margin-bottom:20px}#favs h2{font-size:14px;font-weight:600;font-family:inherit;color:var(--mute)}
+#favs .chips button{font-weight:600}
+.tag.inc{background:var(--ink);color:var(--bg)}
+.chk{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;font-weight:600;cursor:pointer}
+.chk input{flex:none;width:52px;height:32px;min-height:0;padding:0;border-radius:16px;border:0;background:light-dark(#c9c6bf,#4b473f);position:relative;cursor:pointer}
+.chk input::after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:12px;background:#fff;transition:left .15s}
+.chk input:checked{background:var(--yolk)}.chk input:checked::after{left:24px;background:#1f1c17}
+.db .seg{background:var(--soft)}.db .seg [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.lim,#st-by label{display:grid;grid-template-columns:minmax(0,1fr) 140px;align-items:center;gap:12px;margin-top:8px}
+.lim input,#st-by input{text-align:right;font-weight:600}
+summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}
+summary::after{content:"";width:8px;height:8px;border:solid var(--mute);border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);margin-left:10px}
+.saved{display:flex;align-items:baseline;justify-content:space-between;gap:12px;background:var(--yolk);color:var(--on);border-radius:18px;padding:12px 16px;margin:10px 0 6px;font-weight:600}.saved .num{font-size:28px}
+table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:11px 0;border-bottom:1px solid var(--line);font-weight:500}th:first-child{text-align:left}thead th{color:var(--mute);font-size:14px;padding-block:8px}
+tr.on th,tr.on td{font-weight:700}
+
+/* 明細 */
+.nav{display:flex;align-items:center;gap:8px}
+.nav button{background:#1f1c1714;min-width:44px;padding:0;font-size:22px;line-height:1}
+.nav button:disabled{opacity:.3}
+.nav span{flex:1;text-align:center;font-weight:700;font-family:var(--round)}
+.find{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:8px;margin-bottom:20px}
+.sel{position:relative}.sel::after{content:"";position:absolute;right:15px;top:50%;width:8px;height:8px;border:solid var(--mute);border-width:0 2px 2px 0;transform:translateY(-70%) rotate(45deg);pointer-events:none}
+.sel select{padding-right:32px;text-overflow:ellipsis}
+.day{margin-bottom:22px}
+.day header{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);border-bottom:2px solid var(--ink);padding-bottom:5px;font-weight:600}
+.pair{background:var(--redbg);border-radius:20px;padding:16px;margin-bottom:12px}
+.pair ul{display:grid;gap:8px;margin:10px 0 12px}
+.pair li{background:var(--bg);border-radius:14px;padding:10px 14px}
+.pair li small{display:block;color:var(--mute);font-size:13px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pair .ghost{background:var(--bg)}
+#pairs{margin-bottom:26px}#pairs:empty{display:none}#pairs h2{margin-bottom:10px}
+
+/* 分析 */
+.seg{display:grid;grid-template-columns:1fr 1fr;background:#1f1c1718;border-radius:16px;padding:4px;width:168px}
+.seg button{min-height:44px;border-radius:12px;font-weight:700;padding:0}
+.seg [aria-pressed=true]{background:#1f1c17;color:#fff}
+.big{font-size:clamp(44px,13vw,68px);line-height:1.05;font-weight:800;margin:14px 0 6px;overflow-wrap:anywhere}
+.chart{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px}
+.plot{position:relative;height:190px;border-bottom:1.5px solid var(--mute);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.plot button{all:unset;position:relative;display:block;height:100%;cursor:pointer}
+.plot button:focus-visible{outline:2px solid var(--ink);outline-offset:-1px}
+.plot i{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:min(24px,calc(100% - 2px));background:var(--ink);border-radius:4px 4px 0 0}
+.plot button[aria-pressed=false] i{opacity:1}
+.plot.pick button[aria-pressed=false] i{opacity:.32}
+.plot u{position:absolute;left:0;right:0;border-top:1px solid var(--line);pointer-events:none}
+.plot s{position:absolute;left:0;right:0;border-top:1.5px dashed var(--mute);pointer-events:none;text-decoration:none}
+.ticks{position:relative;font-size:13px;color:var(--mute);min-width:38px}
+.ticks span{position:absolute;transform:translateY(50%);left:0;line-height:1}
+.xs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);font-size:13px;color:var(--mute);padding-top:5px;text-align:center}
+.xs span{white-space:nowrap;overflow:visible;display:flex;justify-content:center}
+.read{min-height:48px;display:flex;align-items:center;gap:10px;font-size:15px}
+.read button{margin-left:auto;text-decoration:underline;text-underline-offset:3px;padding:0 4px;flex:none}
+.cat{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;padding:10px 0;text-align:left;border-radius:8px}
+.cat .t{grid-column:1/-1;height:12px;background:var(--soft);border-radius:0 4px 4px 0;overflow:hidden;margin-top:2px}
+.cat .t i{display:block;height:100%;background:var(--ink);border-radius:0 4px 4px 0}
+.cat small{color:var(--mute);font-size:14px;margin-left:6px}.cat small.warn{color:var(--red)}
+.notes li{padding:12px 0;border-bottom:1px solid var(--line)}.notes li:last-child{border:0}
+.avg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.avg div{background:var(--yolk);color:var(--on);border-radius:18px;padding:14px 12px}
+.avg .num{font-size:22px;display:block;line-height:1.3}.avg span,.avg small{font-size:14px;display:block}.avg small{font-size:13px;color:var(--on2)}
+
+/* 匯入 */
+.drop{display:grid;place-items:center;text-align:center;gap:4px;border:2px dashed var(--ink);border-radius:22px;padding:30px 18px;cursor:pointer;font-weight:700;position:relative}
+.drop input{position:absolute;inset:0;opacity:0;height:100%;cursor:pointer}
+.drop:focus-within,.drop.over{background:var(--soft)}
+.steps{counter-reset:n;list-style:none;display:grid;gap:14px;margin-top:12px}
+.steps li{counter-increment:n;padding-left:42px;position:relative}
+.steps li::before{content:counter(n);position:absolute;left:0;top:-2px;width:29px;height:29px;border-radius:10px;background:var(--yolk);color:var(--on);display:grid;place-items:center;font:700 15px var(--round)}
+.steps a{color:inherit;font-weight:700}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line);align-items:center}
+.prow strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.prow .sel{width:132px}.prow select{min-height:44px;padding-block:6px}
+.sum{display:flex;flex-wrap:wrap;gap:6px 18px;margin:8px 0 14px}
+.go{position:sticky;bottom:0;background:var(--bg);padding:12px 0;display:grid;grid-template-columns:auto 1fr;gap:8px}
+
+/* 分頁列 */
+.tabs{flex:none;border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
+.tabs div{display:grid;grid-template-columns:1fr 1fr 72px 1fr 1fr;max-width:620px;margin:auto;align-items:center}
+.tabs button{padding:8px 0 7px;font-size:13px;font-weight:600;color:var(--mute);display:grid;justify-items:center;gap:2px;min-height:56px}
+.tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tabs [aria-current=page]{color:var(--ink)}
+.tabs #add{background:var(--yolk);color:var(--on);width:56px;min-height:48px;height:48px;border-radius:17px;padding:0;place-items:center;margin:auto}
+
+/* 視窗 */
+dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:560px;max-height:94%;border-radius:26px 26px 0 0;background:var(--bg);color:var(--ink);overflow:hidden}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:#000a}
+.dh{display:flex;align-items:center;justify-content:space-between;padding:12px 10px 4px 18px}
+.dh button{font-weight:600}
+.db{overflow-y:auto;padding:4px 18px 18px;display:grid;gap:18px;overscroll-behavior:contain}
+.df{padding:10px 18px calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px;border-top:1px solid var(--line)}
+.df .solid{flex:1;min-height:52px;font-size:17px}
+.money{display:flex;align-items:baseline;gap:8px;border-bottom:3px solid var(--ink)}
+.money input{border:0;padding:0;font:800 48px/1.2 var(--round);min-height:62px;background:none;border-radius:0;outline:0}
+.money span{font:700 24px var(--round)}
+fieldset{border:0;margin:0;padding:0}
+legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;padding:0}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.grid label{position:relative;display:grid;place-items:center;min-height:48px;border-radius:14px;background:var(--soft);font-size:15px;font-weight:600;text-align:center;padding:4px;line-height:1.2;cursor:pointer;overflow-wrap:anywhere}
+.grid input{position:absolute;opacity:0;inset:0;min-height:0;height:100%}
+.grid label:has(:checked){background:var(--yolk);color:var(--on)}
+.grid label:has(:focus-visible){outline:3px solid var(--ink);outline-offset:2px}
+.grid button{background:none;border:1.5px dashed var(--mute);padding:0;font-size:15px;min-height:48px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chips button{background:var(--soft);font-size:15px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chips [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.inline{display:flex;gap:8px}.inline button{flex:none}
+.items{background:var(--soft);border-radius:14px;padding:12px 14px;font-size:14px;overflow-wrap:anywhere}
+.set{border-top:1px solid var(--line);padding-top:16px}.set h2{font-size:17px;margin-bottom:4px}
+.toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:16px;padding:4px 6px 4px 18px;display:flex;align-items:center;gap:6px;width:max-content;max-width:calc(100% - 32px);min-height:50px;font-weight:600;z-index:5}
+.toast button{color:light-dark(#ffd23f,#8a5d00);font-weight:700;flex:none}
+.toast span{padding:6px 12px 6px 0}
+
+@media(min-width:820px){
+ .cols{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:48px}
+ .bento button{min-height:186px;padding:16px}.bento svg{height:84px}.bento .num{font-size:26px}
+ dialog{margin:auto;border-radius:26px}
+ .plot{height:240px}
+}
+@media(max-width:350px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<main id="main">
+
+<section id="v-today">
+ <div class="top"><div class="pad">
+  <div class="bar">
+   <svg class="bot" viewBox="0 0 44 44" aria-hidden="true"><path d="M22 3v7" stroke="#1f1c17" stroke-width="3" stroke-linecap="round"/><circle cx="22" cy="4" r="3.2" fill="#c9341b"/><rect x="4" y="10" width="36" height="29" rx="11" fill="#1f1c17"/><rect class="eye" x="13" y="19" width="5" height="9" rx="2.5" fill="#fffdf6"/><rect class="eye" x="26" y="19" width="5" height="9" rx="2.5" fill="#fffdf6"/></svg>
+   <b id="date"></b><button id="open-find">搜尋</button><button id="open-set">設定</button>
+  </div>
+  <h1 id="ask">正在拿你的紀錄…</h1>
+  <div class="bento" id="bento"></div>
+  <div id="budget"></div>
+ </div></div>
+ <div class="pad body">
+  <div id="alert-today"></div>
+  <div class="cols">
+   <div>
+    <div id="favs"></div>
+    <h2>手動記一筆</h2>
+    <form class="say" id="say" autocomplete="off">
+     <label>買了什麼<input id="quick" placeholder="例如 便當" enterkeyhint="next"></label>
+     <label>金額<input id="n-amt" inputmode="numeric" placeholder="0" enterkeyhint="done"></label>
+     <label>分類<span class="sel"><select id="n-cat"></select></span></label>
+     <button class="solid">記下</button>
+    </form>
+    <div class="more"><p class="hint" id="hint" aria-live="polite"></p><button type="button" class="ghost" id="n-more">加店名或日期</button></div>
+   </div>
+   <div><div class="head"><h2>今天的花費</h2><span class="num" id="today-sum"></span></div><div id="today-list"></div></div>
+  </div>
+ </div>
+</section>
+
+<section id="v-list" hidden>
+ <div class="top"><div class="pad">
+  <div class="nav"><button id="m-prev" aria-label="上個月">‹</button><span id="m-name"></span><button id="m-next" aria-label="下個月">›</button></div>
+  <p class="num" style="font-size:34px;text-align:center;margin-top:8px" id="m-sum"></p>
+  <p class="mute" style="text-align:center;font-weight:600" id="m-inc"></p>
+ </div></div>
+ <div class="pad body">
+  <div id="pairs"></div>
+  <div class="find"><input id="q" type="search" aria-label="搜尋" placeholder="搜尋以前的花費"><div class="sel"><select id="q-cat" aria-label="分類"></select></div></div>
+  <div id="days"></div>
+ </div>
+</section>
+
+<section id="v-stats" hidden>
+ <div class="top"><div class="pad">
+  <div class="bar" style="justify-content:space-between"><div class="seg"><button id="s-week" aria-pressed="true">每週</button><button id="s-month" aria-pressed="false">每月</button></div></div>
+  <div class="nav"><button id="p-prev" aria-label="上一期">‹</button><span id="p-name"></span><button id="p-next" aria-label="下一期">›</button></div>
+  <p class="num big" id="p-sum"></p>
+  <p id="p-diff" style="font-weight:600"></p>
+  <p id="p-bud" style="font-weight:600"></p>
+ </div></div>
+ <div class="pad body"><div class="cols">
+  <div><div class="head"><h2>每天花多少</h2></div><div id="chart"></div><div id="notes" style="margin-top:22px"></div><div id="save" style="margin-top:26px"></div></div>
+  <div><div class="head"><h2>花在哪些分類</h2></div><div id="cats"></div><div id="avg" style="margin-top:26px"></div></div>
+ </div></div>
+</section>
+
+<section id="v-import" hidden>
+ <div class="top"><div class="pad"><h1>匯入雲端發票</h1><p class="mute" style="font-size:16px;margin-top:8px">已經記過的會標成疑似重複，由你決定要不要合併。</p></div></div>
+ <div class="pad body">
+  <div class="cols" id="im-start">
+   <div>
+    <label class="drop" id="drop"><input id="file" type="file" multiple accept=".csv,.txt,text/csv,text/plain,application/vnd.ms-excel,text/comma-separated-values" aria-label="選擇雲端發票 CSV 檔"><span style="font-size:19px">選擇 CSV 檔</span><span class="mute">可以一次選好幾個月</span></label>
+    <p id="im-err" class="warn" role="alert" style="margin-top:12px"></p>
+    <details style="margin-top:14px"><summary style="min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer">或是直接貼上檔案內容</summary>
+     <textarea id="paste" aria-label="貼上發票內容"></textarea><button class="ghost" id="paste-go" style="margin-top:8px">讀取</button></details>
+   </div>
+   <div><h2>怎麼拿到檔案</h2>
+    <ol class="steps">
+     <li>到<a href="https://www.einvoice.nat.gov.tw/" target="_blank" rel="noopener">財政部電子發票整合服務平台</a>用手機條碼登入，完成信箱驗證並開啟「消費發票彙整通知」。</li>
+     <li>收到財政部的彙整信後，在 iPhone 點開 CSV 附件，選「儲存到檔案」。</li>
+     <li>回到這一頁選那個檔案。同一張發票匯入兩次也只會記一筆。</li>
+    </ol></div>
+  </div>
+  <div id="im-prev" hidden></div>
+ </div>
+</section>
+</main>
+
+<nav class="tabs" aria-label="主選單"><div>
+ <button data-tab="today"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="M12 5v14M12 12h9"/></svg>今天</button>
+ <button data-tab="list"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-3.5-2-3.500 2-3.500-2L5 21zM9 8h6M9 12h6"/></svg>明細</button>
+ <button id="add" aria-label="記一筆"><svg viewBox="0 0 24 24" style="stroke-width:3"><path d="M12 5v14M5 12h14"/></svg></button>
+ <button data-tab="stats"><svg viewBox="0 0 24 24"><path d="M5 20v-7M12 20V4M19 20v-10"/></svg>分析</button>
+ <button data-tab="import"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>匯入</button>
+</div></nav>
+
+<dialog id="sheet" aria-labelledby="sh-title"><form method="dialog" id="form" style="display:contents">
+ <div class="dh"><h2 id="sh-title">記一筆</h2><button type="button" data-close>取消</button></div>
+ <div class="db" id="sh-body">
+  <div class="seg" id="f-kind"><button type="button" data-kind="out" aria-pressed="true">花費</button><button type="button" data-kind="in" aria-pressed="false">收入</button></div>
+  <label class="money"><span>NT$</span><input id="f-amt" inputmode="numeric" autocomplete="off" aria-label="金額" placeholder="0"></label>
+  <div><label class="lab" for="f-note" id="l-note">買了什麼</label><input id="f-note" autocomplete="off" placeholder="例如 便當、衛生紙"></div>
+  <fieldset><legend>分類</legend><div class="grid" id="f-cats"></div>
+   <div class="inline" id="newcat" hidden style="margin-top:8px"><input id="f-newcat" maxlength="6" placeholder="分類名稱，例如 寵物" aria-label="新分類名稱"><button type="button" class="solid" id="newcat-go">加入</button></div></fieldset>
+  <div id="w-place"><label class="lab" for="f-place">花在哪裡</label><input id="f-place" autocomplete="off" placeholder="店名或地點"><div class="chips" id="f-places"></div></div>
+  <div id="w-date"><label class="lab" for="f-date">日期</label><div class="inline"><input id="f-date" type="date"><button type="button" class="ghost" id="f-yest">昨天</button></div></div>
+  <div id="w-day" hidden><label class="lab" for="f-day">每月幾號</label><div class="sel"><select id="f-day"><option value="1">1 號</option><option value="2">2 號</option><option value="3">3 號</option><option value="4">4 號</option><option value="5">5 號</option><option value="6">6 號</option><option value="7">7 號</option><option value="8">8 號</option><option value="9">9 號</option><option value="10">10 號</option><option value="11">11 號</option><option value="12">12 號</option><option value="13">13 號</option><option value="14">14 號</option><option value="15">15 號</option><option value="16">16 號</option><option value="17">17 號</option><option value="18">18 號</option><option value="19">19 號</option><option value="20">20 號</option><option value="21">21 號</option><option value="22">22 號</option><option value="23">23 號</option><option value="24">24 號</option><option value="25">25 號</option><option value="26">26 號</option><option value="27">27 號</option><option value="28">28 號</option><option value="29">29 號</option><option value="30">30 號</option><option value="31">31 號</option></select></div><p class="mute" style="margin-top:6px">那個月沒有這一天的話，會記在月底。改金額只影響之後的紀錄。</p></div>
+  <label class="chk" id="w-fix"><span>每個月這天自動記</span><input type="checkbox" id="f-fix"></label>
+  <label class="chk" id="w-fav"><span>放到常買，之後按一下就記好</span><input type="checkbox" id="f-fav"></label>
+  <div class="items" id="f-inv" hidden></div>
+ </div>
+ <div class="df"><button type="button" class="ghost warn" id="f-del" hidden>刪除</button><button type="button" class="ghost" id="f-zero" hidden>這餐沒花錢</button><button class="solid" id="f-save" value="save">記下來</button></div>
+</form></dialog>
+
+<dialog id="setd" aria-labelledby="st-title">
+ <div class="dh"><h2 id="st-title">設定</h2><button type="button" data-close>完成</button></div>
+ <div class="db" id="st-body">
+  <div id="st-bud"><h2 style="font-size:17px">每月預算</h2><label class="lim">每個月最多花<input id="st-total" inputmode="numeric" placeholder="還沒設定"></label>
+   <details id="st-more"><summary>各分類上限（選填）</summary><div id="st-by"></div></details></div>
+  <div class="set"><h2>每月固定</h2><div id="st-fixed"></div><button class="ghost" data-newfixed style="margin-top:8px">＋ 新增每月固定</button></div>
+  <div class="set"><h2>常買的</h2><div id="st-favs"></div></div>
+  <div class="set"><h2>三餐提醒</h2><p id="st-rem"></p></div>
+  <div class="set"><h2>放到 iPhone 主畫面</h2><p>用 Safari 打開這一頁，點「分享」，再點「加入主畫面」。電腦和手機登入同一個 Claude 帳號，紀錄會同步。</p></div>
+  <div class="set"><h2>自訂分類</h2><div id="st-cats"></div></div>
+  <div class="set" id="st-ex" hidden><h2>匯出</h2><p>把全部紀錄存成 CSV，可以用 Excel 或 Numbers 打開。</p><button class="ghost" id="export" style="margin-top:8px">下載 CSV</button></div>
+ </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" hidden><span id="toast-t"></span><button id="toast-b">復原</button></div>
+
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
