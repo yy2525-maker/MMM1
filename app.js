@@ -23,7 +23,7 @@
   const dupes = () => dupCache || (dupCache = L.findDupes(spend()));
   const cats = () => [...L.CATS, ...(S.prefs.cats || [])];
   const cat = id => cats().find(c => c.id === id) || L.INCOME.find(c => c.id === id) || { id: 'other', name: '其他' };
-  const body = e => ({ d: e.d, t: e.t || '', amt: e.amt, cat: e.cat, place: e.place || '', note: e.note || '', inv: e.inv || '', items: e.items || '', eq: L.calcNote(e.eq, e.amt), ok: e.ok || [], b: e.b || '', fx: e.fx || '', c: e.c || Date.now(), x: 0 });
+  const body = e => ({ d: e.d, t: e.t || '', amt: e.amt, cat: e.cat, place: e.place || '', note: e.note || '', inv: e.inv || '', items: e.items || '', eq: L.calcNote(e.eq, e.amt), seller: e.seller || '', other: Math.min(e.other || 0, e.amt), who: e.other ? e.who || '' : '', got: e.other ? e.got || '' : '', ok: e.ok || [], b: e.b || '', fx: e.fx || '', c: e.c || Date.now(), x: 0 });
 
   // changes: [{ id, before, after }]，after 為 null 就是刪除。mark 2 = 復原匯入，之後可以再匯入
   async function commit(changes, mark = 1) {
@@ -90,9 +90,10 @@
   };
   const title = e => e.place || e.note || cat(e.cat).name;
   function rowHtml(e, dup, showDay) {
-    const c = cat(e.cat), sub = [showDay ? L.md(e.d) : '', e.place || e.note ? c.name : '', e.place && e.note ? e.note : '', e.inv ? '雲端發票' : '', e.fx ? '每月固定' : ''].filter(Boolean).join('・');
+    const c = cat(e.cat), sub = [showDay ? L.md(e.d) : '', e.place || e.note ? c.name : '', e.place && e.note ? e.note : '', e.inv ? '發票' : '', e.fx ? '每月固定' : ''].filter(Boolean).join('・');
+    const owe = e.other > 0 ? `<span class="${e.got ? '' : 'owe'}">幫${esc(e.who || '別人')}付・${e.got ? '已收回' : '還沒還'}</span>` : '';
     const eq = L.calcNote(e.eq, e.amt); // 用加減乘除記的，金額下面留著算式
-    return `<li><button class="row" data-edit="${esc(e.id)}"><span class="tag ${c.eat ? 'eat' : c.inc ? 'inc' : ''}" aria-hidden="true">${esc(c.name[0])}</span><span><strong>${esc(title(e))}</strong><em>${dup ? '<span class="dup">疑似重複</span>' + (sub ? '・' : '') : ''}${esc(sub)}</em></span><span class="num">${c.inc ? '+' : ''}${nt(e.amt)}${eq ? `<small>${eq.replace(/-/g, '−').replace(/[+−×÷]/g, '<wbr>$&')}</small>` : ''}</span></button></li>`;
+    return `<li><button class="row" data-edit="${esc(e.id)}"><span class="tag ${c.eat ? 'eat' : c.inc ? 'inc' : ''}" aria-hidden="true">${esc(c.name[0])}</span><span><strong>${esc(title(e))}</strong><em>${[dup ? '<span class="dup">疑似重複</span>' : '', owe, esc(sub)].filter(Boolean).join('・')}</em></span><span class="num">${c.inc ? '+' : ''}${nt(e.amt)}${eq ? `<small>${eq.replace(/-/g, '−').replace(/[+−×÷]/g, '<wbr>$&')}</small>` : ''}${e.other > 0 ? `<small>我的 ${nt(L.mine(e))}</small>` : ''}</span></button></li>`;
   }
   const dupIds = () => new Set(dupes().flatMap(p => [p.keep.id, p.drop.id]));
   const newest = (a, b) => (b.t || '').localeCompare(a.t || '') || (b.c || 0) - (a.c || 0);
@@ -115,15 +116,31 @@
     const rem = L.reminders(S.prefs);
     $('bento').innerHTML = L.MEALS.map((m, i) => {
       const l = list.filter(e => e.cat === m.id), on = l.length > 0, sum = L.total(l);
-      const small = !on ? (rem[i].on ? `${rem[i].at} 提醒` : '不提醒') : l.map(e => e.place || e.note).filter(Boolean).join('、') || (sum ? '' : '沒花錢');
+      const small = !on ? (rem[i].on ? `${rem[i].at} 提醒` : '不提醒') : l.map(e => e.place || e.note).filter(Boolean).join('、') || (sum ? '' : l.some(e => e.other) ? '幫別人付' : '沒花錢');
       return `<button class="${on ? 'on' : 'off'}" data-meal="${m.id}" aria-label="${m.name}，${on ? nt(sum) : '還沒記'}"><svg viewBox="0 0 80 62" aria-hidden="true">${FOOD[m.id]}</svg><span>${m.name}</span><b class="num">${on ? nt(sum) : '還沒記'}</b><small>${esc(small) || '&nbsp;'}</small></button>`;
     }).join('');
     if (document.activeElement !== $('n-cat')) rHint();
     rBudget(); rFavs();
+    const due = owed();
+    $('owe-top').innerHTML = due.length ? `<button class="budset" data-owed>別人還欠你 ${nt(owedSum(due))}</button>` : '';
     rAlert();
     $('today-sum').textContent = list.length ? nt(L.total(list)) : '';
     const ds = dupIds();
     $('today-list').innerHTML = every.length ? `<ul>${every.map(e => rowHtml(e, ds.has(e.id))).join('')}</ul>` : `<p class="empty">${S.state === 'ok' ? '記下第一筆之後會列在這裡' : '讀取中'}</p>`;
+  }
+  // 幫別人付、還沒收回的
+  const owed = () => spend().filter(e => e.other > 0 && !e.got).sort((a, b) => a.d.localeCompare(b.d));
+  const owedSum = l => l.reduce((n, e) => n + Math.min(e.other, e.amt), 0);
+  const whoNames = () => [...new Set(spend().filter(e => e.who).sort((a, b) => b.d.localeCompare(a.d)).map(e => e.who))].slice(0, 8);
+  function rOwed(hide) {
+    const l = hide ? [] : owed();
+    $('owed').innerHTML = l.length ? `<details${S.owedOpen ? ' open' : ''}><summary><span>別人還欠你 <b class="num">${nt(owedSum(l))}</b>（${l.length} 筆）</span></summary><ul>${l.map(e => `<li class="owe-row"><button data-edit="${esc(e.id)}"><strong>${esc(e.who || '沒寫名字')} ${nt(Math.min(e.other, e.amt))}</strong><span class="mute">${L.md(e.d)}・${esc(title(e))}</span></button><button class="ghost" data-got="${esc(e.id)}">收到了</button></li>`).join('')}</ul></details>` : '';
+    const d = $('owed').firstElementChild; if (d) d.ontoggle = () => S.owedOpen = d.open;
+  }
+  async function gotBack(id) {
+    const e = spend().find(x => x.id === id); if (!e) return;
+    const ch = [{ id, before: e, after: { ...e, got: today() } }];
+    if (await commit(ch)) toast(`收到 ${e.who || '別人'}還的 ${nt(Math.min(e.other, e.amt))}`, revert(ch));
   }
   function rAlert() {
     const n = dupes().length;
@@ -180,6 +197,7 @@
     const p = L.parseQuick(`${text} ${n || ''}`, { now: now(), cats: [...cats(), ...L.INCOME], places: names() });
     if (a) { p.amt = n > 0 ? n : null; p.eq = L.calcNote(a, n); }
     p.cat = catPicked ? $('n-cat').value : text ? p.cat : defaultCat();
+    if ($('n-other').checked && p.amt && !L.isIncome(p)) { p.other = p.amt; p.who = $('n-who').value.trim(); }
     return p;
   }
   const opt = (c, sel) => `<option value="${esc(c.id)}"${c.id === sel ? ' selected' : ''}>${esc(c.name)}</option>`;
@@ -192,7 +210,8 @@
     const add = L.isCalc($('n-amt').value) ? (p.amt ? `算出來 ${nt(p.amt)}` : '算出來要大於 0') : '';
     $('hint').textContent = add ? add + (more.length ? '，會一起記：' + more.join('・') : '') : more.length ? '會一起記：' + more.join('・') : L.isIncome(p) ? '這筆會記成收入' : '沒有發票的店也能記';
   }
-  const clearDraft = () => { $('n-ops').hidden = document.activeElement !== $('n-amt'); $('quick').value = $('n-amt').value = ''; catPicked = false; rHint(); };
+  const clearDraft = () => { $('n-ops').hidden = document.activeElement !== $('n-amt'); $('quick').value = $('n-amt').value = $('n-who').value = ''; $('n-other').checked = false; $('n-who').hidden = true; catPicked = false; rHint(); };
+  $('n-other').onchange = () => { $('n-who').hidden = !$('n-other').checked; rHint(); };
   $('quick').oninput = $('n-amt').oninput = rHint;
   $('n-cat').onchange = () => { catPicked = true; };
   $('n-amt').onfocus = () => $('n-ops').hidden = false; // 記完才收起來，中途收會讓下面的按鈕跳動
@@ -202,11 +221,11 @@
     ev.preventDefault();
     const p = draft();
     if (!p.amt) { $('n-amt').focus(); return toast(L.isCalc($('n-amt').value) ? '算出來要大於 0' : '先填金額'); }
-    const old = [$('quick').value, $('n-amt').value, catPicked, p.cat];
+    const old = [$('quick').value, $('n-amt').value, catPicked, p.cat], wasOther = [$('n-other').checked, $('n-who').value];
     const e = { ...p, id: uid(), t: p.d === today() ? hm() : '', c: Date.now() }, ch = [{ id: e.id, before: null, after: e }];
     const was = levels(); clearDraft();
     if (await commit(ch)) { rHint(); toast(`記下 ${title(e)} ${nt(e.amt)}${crossed(was)}`, revert(ch)); }
-    else { [$('quick').value, $('n-amt').value, catPicked] = old; rHint(); $('n-cat').value = old[3]; }
+    else { [$('quick').value, $('n-amt').value, catPicked] = old; [$('n-other').checked, $('n-who').value] = wasOther; $('n-who').hidden = !wasOther[0]; rHint(); $('n-cat').value = old[3]; }
   };
 
   // ---- 明細 ----
@@ -216,10 +235,12 @@
     const mon = all().filter(e => e.d.startsWith(S.month));
     const pairs = text ? [] : dupes(), out = l => L.total(l.filter(e => !L.isIncome(e))), inc = l => L.total(l.filter(L.isIncome));
     $('pairs').innerHTML = pairs.length ? `<h2>這 ${pairs.length} 組可能是同一筆</h2>` + pairs.slice(0, 30).map((p, i) => `<div class="pair"><b class="num" style="font-size:20px">${nt(p.keep.amt)}</b><ul>${[p.keep, p.drop].map(e => `<li>${esc(title(e))}<small>${esc([`${L.md(e.d)}（${L.wd(e.d)}）`, cat(e.cat).name, e.place && e.note ? e.note : '', e.inv ? '雲端發票 ' + e.inv : '自己記的'].filter(Boolean).join('・'))}</small></li>`).join('')}</ul><div class="two"><button class="solid" data-merge="${i}">同一筆，合併</button><button class="ghost" data-keep="${i}">不同筆，都留</button></div></div>`).join('') : '';
+    rOwed(!!text);
     const sel = $('q-cat');
     if (document.activeElement !== sel) sel.innerHTML = `<option value="">全部分類</option>` + catOpts(S.qcat);
     const hit = (text ? L.search(all(), text, id => cat(id).name) : mon).filter(e => !S.qcat || e.cat === S.qcat);
-    const show = text ? hit : mon; $('m-sum').textContent = nt(out(show)); $('m-inc').textContent = inc(show) ? `收入 ${nt(inc(show))}` : '';
+    const show = text ? hit : mon; $('m-sum').textContent = nt(out(show)); const forOthers = owedSum(show.filter(e => e.other > 0));
+    $('m-inc').textContent = [inc(show) ? `收入 ${nt(inc(show))}` : '', forOthers ? `另外幫別人付 ${nt(forOthers)}` : ''].filter(Boolean).join('　');
     const days = {}; for (const e of hit) (days[e.d] = days[e.d] || []).push(e);
     const keys = Object.keys(days).sort().reverse(), ds = dupIds(); let left = 300;
     $('days').innerHTML = keys.length ? (text || S.qcat ? `<p class="mute" style="margin-bottom:12px">找到 ${hit.length} 筆${hit.length > 1 && out(hit) && !inc(hit) ? `，平均一筆 ${nt(out(hit) / hit.length)}` : ''}${S.qcat && !text ? `，共 ${nt(out(hit) + inc(hit))}` : ''}</p>` : '') + keys.map(d => left <= 0 ? '' : (left -= days[d].length, `<div class="day"><header><span>${d.slice(0, 4) !== today().slice(0, 4) ? d.slice(0, 4) + '/' : ''}${L.md(d)}（${L.wd(d)}）</span><span class="num">${nt(out(days[d]))}</span></header><ul>${days[d].sort(newest).map(e => rowHtml(e, ds.has(e.id))).join('')}</ul></div>`)).join('') : `<p class="empty">${text || S.qcat ? text ? '找不到符合的紀錄。可以搜店名、品項、分類、金額，或「11月 咖啡」' : '沒有符合的紀錄' : '這個月還沒有紀錄'}</p>`;
@@ -296,6 +317,8 @@
       const total3 = L.MEALS.length * s.past;
       if (s.missed > total3 / 2) notes.push('這段時間沒記的餐比有記的多，數字先當參考就好。');
       else if (s.missed) notes.push(`${s.live ? '到昨天為止' : `這${wk ? '一週' : '個月'}`}有 ${s.missed} 餐沒有記，實際花費可能更高。`);
+      const others = owedSum(s.cur.filter(e => e.other > 0));
+      if (others) notes.push(`另外幫別人付了 ${nt(others)}，不算在上面的金額裡。`);
       const dn = dupes().filter(p => p.drop.d >= s.a && p.drop.d <= s.b);
       if (dn.length) notes.push(`有 ${dn.length} 組疑似重複還沒處理，總額可能多算 ${nt(L.total(dn.map(p => p.drop)))}。`);
     }
@@ -351,6 +374,52 @@
     toast(`匯入 ${list.length} 張` + (n ? `，${n} 組疑似重複` : ''), revert(ch, 2));
   }
 
+  // ---- 掃描發票 ----
+  const say = t => { $('scan-say').textContent = t; };
+  let seen = {}, since = 0;
+  function stopScan() { Scan.stop(); $('cam').hidden = true; $('cam-go').hidden = false; $('cam-v').srcObject = null; }
+  // 左邊那個有號碼和金額；右邊的是品項後半段，不一定同一格讀到，所以記著
+  function onCodes(codes, still) {
+    for (const b of codes) seen[b[0] === 42 && b[1] === 42 ? 'right' : L.parseQr([b]) ? 'left' : 'bad'] = b;
+    if (!seen.left) return say(seen.right ? '這是右邊那一個，左邊的也要拍進去。' : '這不是發票的 QR Code。要掃的是電子發票上左右兩個方塊。');
+    const r = L.parseQr([seen.left, seen.right].filter(Boolean));
+    if (!still && !seen.right && r.items.length < r.count) { // 多等一下右邊那個
+      since ||= Date.now();
+      if (Date.now() - since < 1500) return say('讀到了。右邊那個也放進畫面，品項會比較完整。');
+    }
+    found(r);
+  }
+  function found(r) {
+    stopScan(); seen = {}; since = 0;
+    if (S.state !== 'ok') return say('這台裝置不能存資料，請關掉無痕模式再試。');
+    const had = all().find(e => e.inv === r.inv);
+    if (had) { say(`這張 ${r.inv} 已經記過了：${L.md(had.d)} ${title(had)} ${nt(had.amt)}。`); return openSheet(had, 'edit'); }
+    const known = [...spend()].sort((a, b) => (b.c || 0) - (a.c || 0)).find(e => e.seller === r.seller && e.place);
+    const goods = r.items.filter(i => i.a >= 0), place = known?.place || '';
+    const e = { d: r.d, amt: r.amt || '', place, note: goods.map(i => i.n).join('、').slice(0, 60), inv: r.inv, seller: r.seller, items: r.items.map(i => `${i.n} ${nt(i.a)}`).join('\n').slice(0, 600),
+      cat: known && !/超商|7-?11|全家|全聯|萊爾富|家樂福/i.test(place) ? known.cat : L.guessInvoice({ shop: place, items: r.items }, {}) };
+    if (r.amt) { const p = L.findDupes([...spend(), { ...e, id: 'scan-new' }]).find(p => p.keep.id === 'scan-new' || p.drop.id === 'scan-new'); if (p) e.twin = p.keep.id === 'scan-new' ? p.drop : p.keep; }
+    say(`讀到 ${r.inv}，核對一下再存。`);
+    openSheet(e);
+  }
+  const noCam = () => say('相機打不開。請到 iPhone 的設定允許這個網站使用相機，或改用上面的「拍照或選照片」。');
+  $('cam-go').onclick = async () => {
+    seen = {}; since = 0; say('把發票上兩個 QR Code 放進畫面。');
+    if (!navigator.mediaDevices?.getUserMedia) return noCam();
+    $('cam').hidden = false; $('cam-go').hidden = true;
+    try { await Scan.start($('cam-v'), c => onCodes(c)); }
+    catch (err) { stopScan(); err.message === 'load' ? say('掃描的程式沒下載到，請確認有網路後再試。') : noCam(); }
+  };
+  $('cam-stop').onclick = () => { stopScan(); say(''); };
+  $('shot').onchange = async ev => {
+    const f = ev.target.files[0]; if (!f) return;
+    stopScan(); seen = {}; since = 0; say('讀取中…');
+    try { const c = await Scan.photo(f); if (!c.length) say('照片裡找不到 QR Code。靠近一點、拍清楚一點再試一次。'); else onCodes(c, true); }
+    catch (err) { say(err.message === 'load' ? '掃描的程式沒下載到，請確認有網路後再試。' : '這張照片打不開，請換一張。'); }
+    ev.target.value = '';
+  };
+  document.addEventListener('visibilitychange', () => document.hidden && stopScan());
+
   // ---- 記一筆 ----
   // mode：'' 新的一筆、'edit' 改一筆、'fixed' 新增每月固定、'fixedit' 改每月固定
   let fromHome = false, sheetPicked = false;
@@ -360,12 +429,14 @@
     S.mode = mode; S.edit = mode === 'edit' || mode === 'fixedit' ? e : null; fromHome = !!home; sheetPicked = !!(S.edit || e.cat);
     S.side = L.isIncome(e) ? 'in' : 'out';
     $('f-amt').value = L.calcNote(e.eq, e.amt) || (e.amt === 0 || e.amt ? e.amt : ''); rSum(); $('f-place').value = e.place || ''; $('f-note').value = e.note || '';
+    S.pre = !S.edit && e.inv ? { inv: e.inv, items: e.items || '', seller: e.seller || '' } : null;
+    $('f-other-on').checked = e.other > 0; $('f-other').value = e.other > 0 && e.other < e.amt ? e.other : ''; $('f-who').value = e.who || ''; $('f-got').checked = !!e.got; rWho();
     $('f-date').value = e.d || today(); $('f-date').max = L.addDays(today(), 366); $('f-day').value = e.day || L.toDate(today()).getDate();
     $('newcat').hidden = true; $('f-newcat').value = ''; $('f-fix').checked = false; $('f-fav').checked = mode === 'edit' && inFavs(e);
-    $('f-inv').hidden = !e.inv && !e.fx; $('f-inv').innerHTML = e.inv ? `<b>雲端發票 ${esc(e.inv)}</b><br>${esc(e.items).replace(/\n/g, '<br>')}` : e.fx ? '這筆是每月固定自動記的。這裡只改這一筆，之後的金額到「設定」改。' : '';
+    $('f-inv').hidden = !e.inv && !e.fx; $('f-inv').innerHTML = e.inv ? `${e.twin ? `<p class="warn">和 ${L.md(e.twin.d)}「${esc(title(e.twin))}」${nt(e.twin.amt)} 很像。如果是同一筆，存好後到「明細」按合併。</p>` : ''}<b>發票 ${esc(e.inv)}</b><br>${esc(e.items || '').replace(/\n/g, '<br>')}` : e.fx ? '這筆是每月固定自動記的。這裡只改這一筆，之後的金額到「設定」改。' : '';
     rCats(e.cat || (S.side === 'in' ? 'salary' : defaultCat())); rPlaces(); rSheet();
     $('sheet').showModal(); $('sh-body').scrollTop = 0;
-    if (!S.edit) (home && e.amt ? $('f-place') : $('f-amt')).focus();
+    if (!S.edit && !(e.inv && e.amt)) (home && e.amt ? $('f-place') : $('f-amt')).focus();
   }
   // 依照目前是花費或收入、一次或每月固定，決定要出現哪些欄位
   function rSheet() {
@@ -375,10 +446,16 @@
     $('l-note').textContent = inc ? '備註' : '買了什麼'; $('f-note').placeholder = inc ? '可以不填' : fx ? '例如 房租、電話費' : '例如 便當、衛生紙';
     $('w-place').hidden = inc; $('w-date').hidden = fx; $('w-day').hidden = !fx;
     $('w-fix').hidden = fx || !!S.edit?.fx; $('w-fav').hidden = fx || inc;
+    $('w-other').hidden = fx || inc; $('other-more').hidden = !$('f-other-on').checked;
     $('f-del').hidden = !ed; $('f-del').textContent = fx ? '停止自動記' : '刪除';
     $('f-zero').hidden = ed || fx || inc || !L.MEALS.some(m => m.id === pickedCat());
     $('f-save').textContent = S.mode ? '存好' : '記下來';
   }
+  const rWho = () => $('f-whos').innerHTML = whoNames().map(n => `<button type="button" data-who="${esc(n)}" aria-pressed="${n === $('f-who').value}">${esc(n)}</button>`).join('');
+  $('f-other-on').onchange = () => rSheet();
+  $('f-whos').onclick = ev => { const n = ev.target.dataset.who; if (n) { $('f-who').value = n; rWho(); } };
+  $('f-who').oninput = () => rWho();
+  $('f-other').oninput = () => digits($('f-other'));
   const pickedCat = () => document.querySelector('#f-cats :checked')?.value || (S.side === 'in' ? 'income' : 'other');
   function rCats(sel) {
     $('f-cats').innerHTML = (S.side === 'in' ? L.INCOME : cats()).map(c => `<label><input type="radio" name="cat" value="${esc(c.id)}"${c.id === sel ? ' checked' : ''}>${esc(c.name)}</label>`).join('') + (S.side === 'in' ? '' : '<button type="button" id="f-more">＋ 自訂</button>');
@@ -426,7 +503,10 @@
     if (!zero && !(amt > 0) && !(old && old.amt === 0 && amt === 0)) { $('f-amt').focus(); return toast(L.isCalc($('f-amt').value) ? '算出來要大於 0' : '先填金額'); }
     if (isFixed()) return saveFixed(amt);
     const d = $('f-date').value || today(), was = levels(), inc = S.side === 'in';
-    const e = { ...(old || {}), id: old ? old.id : uid(), d, amt, eq: zero ? '' : L.calcNote($('f-amt').value, amt), cat: pickedCat(), place: zero || inc ? '' : $('f-place').value.trim(), note: zero ? '沒花錢' : $('f-note').value.trim(), t: old ? old.t : d === today() ? hm() : '', c: old ? old.c : Date.now() };
+    const on = !zero && !inc && $('f-other-on').checked, part = +digits($('f-other')) || amt;
+    if (on && part > amt) { $('f-other').focus(); return toast('幫別人付的不能比總額多'); }
+    const share = { other: on ? part : 0, who: on ? $('f-who').value.trim() : '', got: on && $('f-got').checked ? old?.got || today() : '' };
+    const e = { ...(old || S.pre || {}), ...share, id: old ? old.id : uid(), d, amt, eq: zero ? '' : L.calcNote($('f-amt').value, amt), cat: pickedCat(), place: zero || inc ? '' : $('f-place').value.trim(), note: zero ? '沒花錢' : $('f-note').value.trim(), t: old ? old.t : d === today() ? hm() : '', c: old ? old.c : Date.now() };
     const ch = [{ id: e.id, before: old, after: e }];
     $('f-save').disabled = true; const ok = await commit(ch); $('f-save').disabled = false;
     if (!ok) return;
@@ -441,6 +521,7 @@
     const fav = !zero && !inc && $('f-fav').checked, had = old && inFavs(old), rest = (S.prefs.favs || []).filter(f => L.favKey(f) !== L.favKey(e) && !(old && L.favKey(f) === L.favKey(old)));
     if (fav || had) { back.favs = S.prefs.favs || []; patch.favs = fav ? [...rest, { note: e.note, place: e.place, cat: e.cat, amt }] : rest; }
     $('sheet').close();
+    if (S.pre) say('記好了，可以掃下一張。');
     if (Object.keys(patch).length && !await savePrefs(patch)) return;
     toast((old ? '改好了' : zero ? `${cat(e.cat).name}記為沒花錢` : `記下 ${title(e)} ${nt(amt)}`) + extra + crossed(was), async () => { if (await revert(ch)() && Object.keys(back).length) savePrefs(back); });
   }
@@ -534,13 +615,13 @@
 
   $('export').onclick = () => {
     const q = v => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+@-])/, "'$1")}"`;
-    const rows = [['日期', '時間', '收支', '分類', '金額', '花在哪裡', '買了什麼', '發票號碼'], ...[...all()].sort((a, b) => a.d.localeCompare(b.d)).map(e => [e.d, e.t, L.isIncome(e) ? '收入' : '花費', cat(e.cat).name, e.amt, e.place, e.note, e.inv])];
+    const rows = [['日期', '時間', '收支', '分類', '金額', '花在哪裡', '買了什麼', '發票號碼', '幫別人付', '幫誰', '收回日期'], ...[...all()].sort((a, b) => a.d.localeCompare(b.d)).map(e => [e.d, e.t, L.isIncome(e) ? '收入' : '花費', cat(e.cat).name, e.amt, e.place, e.note, e.inv, e.other || '', e.who || '', e.got || ''])];
     saveFile(`記帳-${today()}.csv`, '\uFEFF' + rows.map(r => r.map(q).join(',')).join('\r\n'));
   };
 
   // ---- 換頁與點擊 ----
   function go(tab) {
-    S.tab = tab;
+    stopScan(); S.tab = tab;
     for (const t of ['today', 'list', 'stats', 'import']) $('v-' + t).hidden = t !== tab;
     for (const b of document.querySelectorAll('[data-tab]')) b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current');
     $('main').scrollTop = 0; render();
@@ -551,6 +632,8 @@
     const b = ev.target.closest('button'); if (!b) return; const D = b.dataset;
     if ('close' in D) b.closest('dialog').close();
     else if (D.tab) go(D.tab);
+    else if (D.got) gotBack(D.got);
+    else if ('owed' in D) { S.owedOpen = true; S.month = today().slice(0, 7); S.q = S.qcat = ''; $('q').value = ''; go('list'); }
     else if (D.meal) { const l = all().filter(e => e.d === today() && e.cat === D.meal); l.length === 1 ? openSheet(l[0], 'edit') : openSheet({ cat: D.meal }); }
     else if (D.edit) { const e = all().find(x => x.id === D.edit); if (e) openSheet(e, 'edit'); }
     else if (D.fav) tapFav(+D.fav);

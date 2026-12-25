@@ -5,7 +5,7 @@
 <title>記帳機器人</title>
 <meta name="description" content="手機和電腦都能用的個人記帳網頁">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self';style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;font-src https://fonts.gstatic.com;img-src 'self' data:;connect-src 'self' https://api.github.com;manifest-src 'self';worker-src 'self';base-uri 'none';form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self' 'wasm-unsafe-eval';style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;font-src https://fonts.gstatic.com;img-src 'self' data:;connect-src 'self' https://api.github.com;manifest-src 'self';worker-src 'self';base-uri 'none';form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -79,6 +79,20 @@ main{flex:1;overflow-y:auto;overflow-x:clip;-webkit-overflow-scrolling:touch;ove
 .say button{min-height:52px;font-size:17px}
 .ops{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.say .ops{grid-column:1/-1}
 .ops button,.say .ops button{min-height:44px;padding:0;background:var(--soft);font-size:20px;font-weight:700}
+.say .forwho{grid-column:1/-1;display:flex;align-items:center;gap:12px;min-height:44px}
+.say .forwho label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:16px;color:var(--ink);flex:none;cursor:pointer}
+.say .forwho input[type=checkbox]{width:26px;min-height:26px;height:26px;padding:0;border-radius:8px;-webkit-appearance:auto;appearance:auto;accent-color:#1f1c17}
+.say .forwho input:not([type=checkbox]){flex:1;min-height:44px}
+.owe{color:var(--red);font-weight:700}
+#owed{margin-bottom:22px}#owed:empty{display:none}#owed details{background:var(--soft);border-radius:18px;padding:4px 16px}
+#owed summary{font-weight:700}#owed ul{padding-bottom:8px}
+.owe-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.owe-row>button:first-child{display:block;text-align:left;padding:4px 0;border-radius:8px}.owe-row strong,.owe-row span{display:block}
+.owe-row .ghost{background:var(--bg)}
+#cam video{display:block;width:100%;aspect-ratio:3/4;max-height:58vh;object-fit:cover;background:#000;border-radius:22px}
+#cam{display:grid;gap:8px}#cam-go{width:100%;min-height:58px;font-size:19px}
+#scan-say{margin-top:10px;font-weight:700}#scan-say:empty{display:none}
+#csv{margin-top:18px}#csv>summary{min-height:44px}#csv details{margin-top:14px}
 .more{display:flex;align-items:center;gap:12px;margin-top:10px}.more button{flex:none;font-size:15px}
 .hint{flex:1;font-size:14px;color:var(--mute);text-wrap:pretty}.hint b{color:var(--ink)}
 .cols{display:grid;gap:28px}
@@ -257,6 +271,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
   <h1 id="ask">正在拿你的紀錄…</h1>
   <div class="bento" id="bento"></div>
   <div id="budget"></div>
+  <div id="owe-top"></div>
  </div></div>
  <div class="pad body">
   <div id="alert-today"></div>
@@ -270,6 +285,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
      <div class="ops" id="n-ops" data-ops="n-amt" hidden></div>
      <label>分類<span class="sel"><select id="n-cat"></select></span></label>
      <button class="solid">記下</button>
+     <div class="forwho"><label><input type="checkbox" id="n-other">幫別人付</label><input id="n-who" maxlength="12" placeholder="幫誰（可不填）" aria-label="幫誰付" autocomplete="off" hidden></div>
     </form>
     <div class="more"><p class="hint" id="hint" aria-live="polite"></p><button type="button" class="ghost" id="n-more">加店名或日期</button></div>
    </div>
@@ -285,6 +301,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
   <p class="mute" style="text-align:center;font-weight:600" id="m-inc"></p>
  </div></div>
  <div class="pad body">
+  <div id="owed"></div>
   <div id="pairs"></div>
   <div class="find"><input id="q" type="search" aria-label="搜尋" placeholder="搜尋以前的花費"><div class="sel"><select id="q-cat" aria-label="分類"></select></div></div>
   <div id="days"></div>
@@ -306,21 +323,33 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
 </section>
 
 <section id="v-import" hidden>
- <div class="top"><div class="pad"><h1>匯入雲端發票</h1><p class="mute" style="font-size:16px;margin-top:8px">已經記過的會標成疑似重複，由你決定要不要合併。</p></div></div>
+ <div class="top"><div class="pad"><h1>掃描發票</h1><p class="mute" style="font-size:16px;margin-top:8px">掃電子發票上的 QR Code，金額、日期和品項會自動帶入。</p></div></div>
  <div class="pad body">
   <div class="cols" id="im-start">
    <div>
+    <div id="cam" hidden><video id="cam-v" playsinline muted autoplay></video><button type="button" class="ghost" id="cam-stop">停止掃描</button></div>
+    <button type="button" class="solid" id="cam-go">開始掃描</button>
+    <label class="drop" style="margin-top:10px"><input id="shot" type="file" accept="image/*" aria-label="拍照或選發票照片"><span style="font-size:17px">拍照或選照片</span><span class="mute">鏡頭掃不到時用這個</span></label>
+    <p id="scan-say" role="status"></p>
+    <details id="csv"><summary>從財政部的 CSV 檔匯入</summary>
+    <p class="mute" style="margin:4px 0 12px">手機條碼載具的雲端發票沒有紙本可掃，用這裡一次匯入。</p>
     <label class="drop" id="drop"><input id="file" type="file" multiple accept=".csv,.txt,text/csv,text/plain,application/vnd.ms-excel,text/comma-separated-values" aria-label="選擇雲端發票 CSV 檔"><span style="font-size:19px">選擇 CSV 檔</span><span class="mute">可以一次選好幾個月</span></label>
     <p id="im-err" class="warn" role="alert" style="margin-top:12px"></p>
     <details style="margin-top:14px"><summary style="min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer">或是直接貼上檔案內容</summary>
      <textarea id="paste" aria-label="貼上發票內容"></textarea><button class="ghost" id="paste-go" style="margin-top:8px">讀取</button></details>
-   </div>
-   <div><h2>怎麼拿到檔案</h2>
+    <h2 style="font-size:18px;margin-top:16px">怎麼拿到檔案</h2>
     <ol class="steps">
      <li>到<a href="https://www.einvoice.nat.gov.tw/" target="_blank" rel="noopener">財政部電子發票整合服務平台</a>用手機條碼登入，完成信箱驗證並開啟「消費發票彙整通知」。</li>
      <li>收到財政部的彙整信後，在 iPhone 點開 CSV 附件，選「儲存到檔案」。</li>
-     <li>回到這一頁選那個檔案。同一張發票匯入兩次也只會記一筆。</li>
-    </ol></div>
+     <li>回到這一頁選那個檔案。同一張發票掃過或匯入過都只會記一筆。</li>
+    </ol></details>
+   </div>
+   <div><h2>掃得到、掃不到</h2>
+    <ul class="notes">
+     <li>印著兩個方形 QR Code 的電子發票可以掃。左邊那個一定要拍到。</li>
+     <li>收銀機的傳統發票和沒開發票的店掃不到，到「今天」手動記。</li>
+     <li>QR Code 裡沒有店名。第一次要自己填，之後掃到同一家會自動帶出。</li>
+    </ul></div>
   </div>
   <div id="im-prev" hidden></div>
  </div>
@@ -332,7 +361,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
  <button data-tab="list"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-3.5-2-3.500 2-3.500-2L5 21zM9 8h6M9 12h6"/></svg>明細</button>
  <button id="add" aria-label="記一筆"><svg viewBox="0 0 24 24" style="stroke-width:3"><path d="M12 5v14M5 12h14"/></svg></button>
  <button data-tab="stats"><svg viewBox="0 0 24 24"><path d="M5 20v-7M12 20V4M19 20v-10"/></svg>分析</button>
- <button data-tab="import"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>匯入</button>
+ <button data-tab="import"><svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 12h16"/></svg>掃描</button>
 </div></nav>
 
 <dialog id="sheet" aria-labelledby="sh-title"><form method="dialog" id="form" style="display:contents">
@@ -340,6 +369,9 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
  <div class="db" id="sh-body">
   <div class="seg" id="f-kind"><button type="button" data-kind="out" aria-pressed="true">花費</button><button type="button" data-kind="in" aria-pressed="false">收入</button></div>
   <div><label class="money"><span>NT$</span><input id="f-amt" inputmode="decimal" autocomplete="off" aria-label="金額" placeholder="0"></label><p id="f-sum" class="mute" aria-live="polite" style="margin-top:6px;font-weight:600" hidden></p><div class="ops" data-ops="f-amt" style="margin-top:10px"></div></div>
+  <div id="w-other"><label class="chk"><span>這筆是幫別人付的</span><input type="checkbox" id="f-other-on"></label>
+   <div id="other-more" hidden><div class="two" style="margin-top:6px"><div><label class="lab" for="f-who">幫誰</label><input id="f-who" maxlength="12" placeholder="可以不填" autocomplete="off"></div><div><label class="lab" for="f-other">幫他付多少</label><input id="f-other" inputmode="numeric" placeholder="全部" autocomplete="off"></div></div>
+    <div class="chips" id="f-whos"></div><label class="chk" style="margin-top:8px"><span>已經還我了</span><input type="checkbox" id="f-got"></label></div></div>
   <div><label class="lab" for="f-note" id="l-note">買了什麼</label><input id="f-note" autocomplete="off" placeholder="例如 便當、衛生紙"></div>
   <fieldset><legend>分類</legend><div class="grid" id="f-cats"></div>
    <div class="inline" id="newcat" hidden style="margin-top:8px"><input id="f-newcat" maxlength="6" placeholder="分類名稱，例如 寵物" aria-label="新分類名稱"><button type="button" class="solid" id="newcat-go">加入</button></div></fieldset>
@@ -392,6 +424,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
 <script src="config.js"></script>
 <script src="backend.js"></script>
 <script src="logic.js"></script>
+<script src="scan.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

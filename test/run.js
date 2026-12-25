@@ -37,7 +37,7 @@ const exe = process.env.CHROME || undefined;
   const live = () => p.evaluate(() => Object.values(__store).flatMap(d => Object.values(d.e || {})).filter(e => !e.x).length);
   A.equal(await live(), 17);
   // 匯入
-  await p.click('[data-tab=import]'); await tick(); await shot('04-import');
+  await p.click('[data-tab=import]'); await tick(); await shot('04-import'); await p.click('#csv > summary'); await tick(); // CSV 匯入收在掃描下面
   const csv = `表頭=M|載具名稱|載具號碼|發票日期|商店統編|商店店名|發票號碼|總金額|發票狀態|\n明細=D|發票號碼|小計|品項名稱|\nM|手機條碼|/ABC+123|20261224|97162640|統一超商股份有限公司台北分公司|ZZ00000050|97|開立|\nD|ZZ00000050|42.00|拿鐵熱咖啡(中)|\nD|ZZ00000050|55.00|鮪魚飯糰|\nM|手機條碼|/ABC+123|20261221|1|全聯實業股份有限公司|ZZ00000051|239|開立|\nD|ZZ00000051|239|衛生紙|\nM|手機條碼|/ABC+123|20261219|1|<img src=x onerror=alert(1)>影城|ZZ00000052|300|開立|\nD|ZZ00000052|300|電影票|\nM|手機條碼|/ABC+123|20261219|1|某店|ZZ00000053|50|作廢|\n`;
   fs.writeFileSync('/tmp/inv.csv', csv); fs.writeFileSync('/tmp/bad.csv', 'a,b\n1,2');
   await p.setInputFiles('#file', '/tmp/bad.csv'); await tick(); A.match(await T('#im-err'), /找不到發票/);

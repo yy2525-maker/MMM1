@@ -124,6 +124,33 @@ const L = (() => {
     return { d, cat, place, note, amt: amt > 0 ? amt : null, eq: eqs.find(v => calcNote(v, amt)) || '' };
   }
 
+  // ---- 電子發票 QR Code ----
+  // 財政部「電子發票證明聯一維及二維條碼規格」。左邊那個：號碼、民國日期、隨機碼、銷售額、總計額（十六進位）、買方、賣方統編、加密資訊，
+  // 後面用冒號分開：營業人自用、兩個碼記了幾項、全部幾項、中文編碼（0 Big5、1 UTF-8、2 Base64），再來是 品名:數量:單價。右邊那個以 ** 開頭，接著寫品項
+  const HEAD = /^([A-Z]{2}\d{8})(\d{3})(\d\d)(\d\d)(\d{4})[0-9A-Fa-f]{8}([0-9A-Fa-f]{8})\d{8}(\d{8})[A-Za-z0-9+\/=]{24}/;
+  const ascii = b => String.fromCharCode(...b.subarray(0, 77));
+  const isRight = b => b[0] === 42 && b[1] === 42;
+  function fromBase64(s) { try { return new TextDecoder().decode(Uint8Array.from(atob(s.trim()), c => c.charCodeAt(0))); } catch { return ''; } }
+  function parseQr(codes) {
+    const left = codes.find(b => HEAD.test(ascii(b))); if (!left) return null;
+    const h = ascii(left).match(HEAD), d = validDay(+h[2] + 1911, +h[3], +h[4]); if (!d) return null;
+    const enc = new TextDecoder().decode(left.subarray(77)).split(':')[4];
+    const dec = new TextDecoder(enc === '0' ? 'big5' : 'utf-8');
+    const f = dec.decode(left.subarray(77)).split(':').slice(1), count = +f[2] || 0;
+    const tidyList = l => { while (l.length && !l[l.length - 1].trim()) l.pop(); while (l.length && !l[0].trim()) l.shift(); return l; };
+    let parts = tidyList(f.slice(4));
+    const right = codes.find(isRight), more = right ? tidyList(dec.decode(right.subarray(2)).split(':')) : [];
+    parts = parts.concat(more);
+    if (enc === '2') parts = parts.length >= 3 && Number.isFinite(+parts[1]) ? parts.map((x, i) => i % 3 ? x : fromBase64(x)) : tidyList(fromBase64(parts.join('')).split(':'));
+    const items = [];
+    for (let i = 0; i + 2 < parts.length; i += 3) {
+      const n = parts[i].trim(), q = parts[i + 1].trim(), p = parts[i + 2].trim();
+      if (!n || !q || !p || !Number.isFinite(+q) || !Number.isFinite(+p)) break;
+      items.push({ n, a: Math.round(q * p) });
+    }
+    return { inv: h[1], d, amt: parseInt(h[6], 16), seller: h[7], items, count };
+  }
+
   // ---- 雲端發票檔 ----
   function decode(buf) {
     const b = new Uint8Array(buf);
@@ -264,7 +291,7 @@ const L = (() => {
     }
     return out.sort((x, y) => y.keep.d.localeCompare(x.keep.d));
   }
-  const merge = (k, x) => ({ ...k, place: k.place || x.place, note: k.note || x.note, inv: k.inv || x.inv || '', items: k.items || x.items || '', eq: k.eq || x.eq || '', ok: [...new Set([...(k.ok || []), ...(x.ok || [])])].filter(i => i !== k.id && i !== x.id) });
+  const merge = (k, x) => ({ ...k, place: k.place || x.place, note: k.note || x.note, inv: k.inv || x.inv || '', items: k.items || x.items || '', eq: k.eq || x.eq || '', seller: k.seller || x.seller || '', other: k.other || x.other || 0, who: k.who || x.who || '', got: k.got || x.got || '', ok: [...new Set([...(k.ok || []), ...(x.ok || [])])].filter(i => i !== k.id && i !== x.id) });
 
   // ---- 統計 ----
   function period(kind, off, today) {
@@ -274,18 +301,20 @@ const L = (() => {
     const days = []; for (let d = a; d <= b; d = addDays(d, 1)) days.push(d);
     return { a, b, days };
   }
-  const total = l => l.reduce((s, e) => s + e.amt, 0);
+  // 幫別人付的部分（e.other）不算我的花費
+  const mine = e => e.amt - Math.min(Math.max(+e.other || 0, 0), e.amt);
+  const total = l => l.reduce((s, e) => s + mine(e), 0);
   function stats(list, kind, off, today) {
     const p = period(kind, off, today), q = period(kind, off - 1, today);
     const live = p.a <= today && today <= p.b, past = live ? p.days.filter(d => d <= today).length : p.days.length;
     // 這一期還沒過完時，只跟上一期的同樣天數比
     const qEnd = live ? q.days[Math.min(past, q.days.length) - 1] : q.b;
     const cur = list.filter(e => e.d >= p.a && e.d <= p.b), prev = list.filter(e => e.d >= q.a && e.d <= qEnd);
-    const sum = l => l.reduce((o, e) => (o[e.cat] = (o[e.cat] || 0) + e.amt, o), {});
+    const sum = l => l.reduce((o, e) => (o[e.cat] = (o[e.cat] || 0) + mine(e), o), {});
     const c = sum(cur), pc = sum(prev), byDay = {};
-    for (const e of cur) byDay[e.d] = (byDay[e.d] || 0) + e.amt;
+    for (const e of cur) byDay[e.d] = (byDay[e.d] || 0) + mine(e);
     const cats = Object.keys(c).filter(k => c[k] > 0).map(k => ({ id: k, amt: c[k], prev: pc[k] || 0 })).sort((a, b) => b.amt - a.amt);
-    const meals = MEALS.map(m => { const l = cur.filter(e => e.cat === m.id && e.amt > 0), n = new Set(l.map(e => e.d)).size; return { ...m, n, avg: n ? Math.round(total(l) / n) : 0 }; });
+    const meals = MEALS.map(m => { const l = cur.filter(e => e.cat === m.id && mine(e) > 0), n = new Set(l.map(e => e.d)).size; return { ...m, n, avg: n ? Math.round(total(l) / n) : 0 }; });
     // 從第一筆紀錄那天開始才算漏記
     const start = list.length ? list.reduce((s, e) => e.d < s ? e.d : s, '9999') : '9999';
     const done = p.days.filter(d => d < today && d >= start), has = new Set(cur.map(e => e.d + e.cat));
@@ -324,7 +353,7 @@ const L = (() => {
   function frequent(list, favs, hide, today, max = 6) {
     const pin = (favs || []).map(f => ({ ...f, pin: true })), skip = new Set([...pin.map(favKey), ...(hide || [])]), n = new Map(), since = addDays(today, -60);
     for (const e of list) {
-      if (e.d < since || e.inv || e.fx || !(e.amt > 0) || isIncome(e) || !(e.note || e.place)) continue;
+      if (e.d < since || e.inv || e.fx || e.other > 0 || !(e.amt > 0) || isIncome(e) || !(e.note || e.place)) continue;
       const k = favKey(e); if (skip.has(k)) continue;
       n.set(k, { note: e.note || '', place: e.place || '', cat: e.cat, amt: e.amt, n: (n.get(k)?.n || 0) + 1 });
     }
@@ -350,7 +379,7 @@ const L = (() => {
       if ((m = t.match(/^(\d{1,2})月$/))) return e => +e.d.slice(5, 7) === +m[1];
       if ((m = t.match(/^(\d{1,2})[\/月](\d{1,2})日?$/))) return e => +e.d.slice(5, 7) === +m[1] && +e.d.slice(8) === +m[2];
       const n = /^\$?[\d,]+$/.test(t) ? +t.replace(/[$,]/g, '') : NaN;
-      return e => e.amt === n || half([e.place, e.note, e.inv, e.items, catName(e.cat)].join(' ')).toLowerCase().includes(t);
+      return e => e.amt === n || half([e.place, e.note, e.inv, e.items, catName(e.cat), e.other > 0 ? `代墊 幫別人付 幫${e.who || ''}付` : ''].join(' ')).toLowerCase().includes(t);
     });
     return list.filter(e => terms.every(f => f(e)));
   }
@@ -380,6 +409,6 @@ const L = (() => {
   }
   function niceMax(v) { if (v <= 0) return 100; const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 4, 5, 10].map(k => k * p).find(x => x >= v); }
 
-  return { CATS, INCOME, isIncome, MEALS, addMonth, dayIn, fixedId, dueFixed, pendingFixed, firstMonth, nextFixed, budget, favKey, frequent, savings, search, status, reminders, remind, tidy, calc, isCalc, calcNote, ymd, toDate, addDays, dayDiff, wd, md, readDay, guess, guessInvoice, shopKey, sameShop, parseQuick, decode, parseInvoices, findDupes, merge, period, stats, total, niceMax, mealAt };
+  return { CATS, INCOME, isIncome, mine, parseQr, MEALS, addMonth, dayIn, fixedId, dueFixed, pendingFixed, firstMonth, nextFixed, budget, favKey, frequent, savings, search, status, reminders, remind, tidy, calc, isCalc, calcNote, ymd, toDate, addDays, dayDiff, wd, md, readDay, guess, guessInvoice, shopKey, sameShop, parseQuick, decode, parseInvoices, findDupes, merge, period, stats, total, niceMax, mealAt };
 })();
 if (typeof module !== 'undefined') module.exports = L;
