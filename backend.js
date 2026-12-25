@@ -84,6 +84,8 @@ self.Backend = (() => {
   function firstPrefs(mine, theirs) {
     const p = {}, own = theirs.cats || [], more = (mine.cats || []).filter(c => !own.some(x => x.id === c.id));
     if (more.length) p.cats = [...own, ...more];
+    const ppl = (mine.people || []).filter(n => !(theirs.people || []).includes(n));
+    if (ppl.length && theirs.people) p.people = [...theirs.people, ...ppl];
     for (const k in mine) if (k !== 'cats' && !(Array.isArray(theirs[k]) ? theirs[k].length : theirs[k])) p[k] = mine[k];
     return p;
   }

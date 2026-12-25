@@ -84,6 +84,11 @@ main{flex:1;overflow-y:auto;overflow-x:clip;-webkit-overflow-scrolling:touch;ove
 .say .forwho input[type=checkbox]{width:26px;min-height:26px;height:26px;padding:0;border-radius:8px;-webkit-appearance:auto;appearance:auto;accent-color:#1f1c17}
 .say .forwho input:not([type=checkbox]){flex:1;min-height:44px}
 .owe{color:var(--red);font-weight:700}
+.say #n-whos{grid-column:1/-1;margin-top:-4px}.say #n-whos button{min-height:44px;font-size:15px}.say #n-whos:empty{display:none}
+#owed details.who{background:none;padding:0;border-radius:0;border-top:1px solid var(--line)}
+#owed details.who summary{font-weight:500}#owed details.who summary small{color:var(--mute);margin-left:8px;font-size:14px}
+#owed details.who>p{font-size:14px;padding:4px 0 8px}#owed details.who>.solid{width:100%;margin-bottom:10px}
+.who-done{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:12px 0;border-top:1px solid var(--line)}.who-done span{font-size:14px}
 #owed{margin-bottom:22px}#owed:empty{display:none}#owed details{background:var(--soft);border-radius:18px;padding:4px 16px}
 #owed summary{font-weight:700}#owed ul{padding-bottom:8px}
 .owe-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
@@ -286,6 +291,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
      <label>分類<span class="sel"><select id="n-cat"></select></span></label>
      <button class="solid">記下</button>
      <div class="forwho"><label><input type="checkbox" id="n-other">幫別人付</label><input id="n-who" maxlength="12" placeholder="幫誰（可不填）" aria-label="幫誰付" autocomplete="off" hidden></div>
+     <div class="chips" id="n-whos" hidden></div>
     </form>
     <div class="more"><p class="hint" id="hint" aria-live="polite"></p><button type="button" class="ghost" id="n-more">加店名或日期</button></div>
    </div>
@@ -392,6 +398,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
    <details id="st-more"><summary>各分類上限（選填）</summary><div id="st-by"></div></details></div>
   <div class="set"><h2>每月固定</h2><div id="st-fixed"></div><button class="ghost" data-newfixed style="margin-top:8px">＋ 新增每月固定</button></div>
   <div class="set"><h2>常買的</h2><div id="st-favs"></div></div>
+  <div class="set"><h2>常用人</h2><p class="mute">幫別人付時，點名字就帶入。</p><div id="st-people" style="margin-top:6px"></div><div class="inline" style="margin-top:8px"><input id="st-who" maxlength="12" placeholder="新增名字" aria-label="新增常用人"><button type="button" class="ghost" id="st-who-go">加入</button></div></div>
   <div class="set"><h2>同步</h2><p id="st-sync"></p><div class="inline" style="flex-wrap:wrap;margin-top:8px"><button class="solid" id="st-link">連接 GitHub</button><button class="ghost" id="st-now" hidden>現在同步</button><button class="ghost warn" id="st-out" hidden>在這台裝置登出</button></div></div>
   <div class="set"><h2>三餐提醒</h2><div id="st-rems"></div><p id="st-rem" class="mute" style="margin-top:8px"></p></div>
   <div class="set"><h2>放到 iPhone 主畫面</h2><p>用 Safari 打開這一頁，點「分享」，再點「加入主畫面」，之後就像 App 一樣打開，沒有網路也能記。主畫面的和 Safari 裡的要各連接一次 GitHub。</p></div>

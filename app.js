@@ -8,7 +8,7 @@
   const today = () => L.ymd(now());
   const hm = () => { const d = now(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
-  const S = {
+  const S = { whoOpen: {},
     tab: 'today', month: today().slice(0, 7), q: '', qcat: '', kind: 'week', off: 0, pick: '',
     months: {},      // { '2026-12': { id: 紀錄 } }，刪掉的留 x 記號，匯入時才知道那張發票處理過
     prefs: { cats: [] }, state: 'load', sync: { linked: false, fresh: false, err: '', pending: 0 }, im: null, edit: null, mode: '', side: 'out',
@@ -47,6 +47,12 @@
   function changed() { cache = spendCache = dupCache = null; render(); }
 
   // 設定（分類、預算、每月固定、常買）只寫有改的欄位，免得蓋掉別台裝置存的
+  $('st-who-go').onclick = async () => {
+    const n = $('st-who').value.trim(); if (!n) return $('st-who').focus();
+    if (people().includes(n)) return toast(`${n}已經在名單裡`);
+    if (await savePrefs({ people: [...people(), n] })) { $('st-who').value = ''; toast(`加入 ${n}`); }
+  };
+  $('st-who').onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing) { ev.preventDefault(); $('st-who-go').click(); } };
   async function savePrefs(patch) {
     if (S.state !== 'ok') { toast('這台裝置不能存資料，設定沒有存'); return false; }
     const old = S.prefs; S.prefs = { ...old, ...patch }; changed();
@@ -131,11 +137,38 @@
   // 幫別人付、還沒收回的
   const owed = () => spend().filter(e => e.other > 0 && !e.got).sort((a, b) => a.d.localeCompare(b.d));
   const owedSum = l => l.reduce((n, e) => n + Math.min(e.other, e.amt), 0);
-  const whoNames = () => [...new Set(spend().filter(e => e.who).sort((a, b) => b.d.localeCompare(a.d)).map(e => e.who))].slice(0, 8);
+  // 常用人：打過的名字都算。在設定新增或移除過之後，照存下來的名單（prefs.people），之後打新名字會自動加進去
+  const usedNames = () => [...new Set(spend().filter(e => e.who).sort((a, b) => b.d.localeCompare(a.d) || (b.c || 0) - (a.c || 0)).map(e => e.who))];
+  const people = () => S.prefs.people || usedNames();
+  const remember = who => who && S.prefs.people && !S.prefs.people.includes(who) ? savePrefs({ people: [...S.prefs.people, who] }) : true;
+  const byTimes = () => { const n = {}; for (const e of spend()) if (e.who) n[e.who] = (n[e.who] || 0) + 1; return [...people()].sort((a, b) => (n[b] || 0) - (n[a] || 0)); };
+  const whoChips = (box, input) => $(box).innerHTML = byTimes().slice(0, 12).map(n => `<button type="button" data-who="${esc(n)}" aria-pressed="${n === $(input).value.trim()}">${esc(n)}</button>`).join('');
+  // 每個人一組：還沒還的、還欠多少、一共幫他付過多少
+  function groups() {
+    const m = new Map();
+    for (const e of spend()) {
+      if (!(e.other > 0)) continue;
+      const k = e.who || '', g = m.get(k) || { who: k, name: k || '沒寫名字', owe: [], left: 0, all: 0 }, a = Math.min(e.other, e.amt);
+      g.all += a; if (!e.got) { g.owe.push(e); g.left += a; } m.set(k, g);
+    }
+    for (const g of m.values()) g.owe.sort((a, b) => a.d.localeCompare(b.d));
+    return [...m.values()].sort((a, b) => b.left - a.left || b.all - a.all);
+  }
   function rOwed(hide) {
-    const l = hide ? [] : owed();
-    $('owed').innerHTML = l.length ? `<details${S.owedOpen ? ' open' : ''}><summary><span>別人還欠你 <b class="num">${nt(owedSum(l))}</b>（${l.length} 筆）</span></summary><ul>${l.map(e => `<li class="owe-row"><button data-edit="${esc(e.id)}"><strong>${esc(e.who || '沒寫名字')} ${nt(Math.min(e.other, e.amt))}</strong><span class="mute">${L.md(e.d)}・${esc(title(e))}</span></button><button class="ghost" data-got="${esc(e.id)}">收到了</button></li>`).join('')}</ul></details>` : '';
-    const d = $('owed').firstElementChild; if (d) d.ontoggle = () => S.owedOpen = d.open;
+    const gs = hide ? [] : groups(), due = gs.filter(g => g.left), one = due.length === 1;
+    const line = e => `<li class="owe-row"><button data-edit="${esc(e.id)}"><strong>${nt(Math.min(e.other, e.amt))}</strong><span class="mute">${L.md(e.d)}・${esc(title(e))}</span></button><button class="ghost" data-got="${esc(e.id)}">收到了</button></li>`;
+    const person = g => !g.left ? `<li class="who-done"><strong>${esc(g.name)}</strong><span class="mute">都還清了，一共幫付過 ${nt(g.all)}</span></li>` :
+      `<li><details class="who" data-name="${esc(g.who)}"${(S.whoOpen[g.who] ?? one) ? ' open' : ''}><summary><span><strong>${esc(g.name)}</strong> 欠 <b class="num">${nt(g.left)}</b><small>${g.owe.length} 筆</small></span></summary><ul>${g.owe.map(line).join('')}</ul><p class="mute">一共幫付過 ${nt(g.all)}，已收回 ${nt(g.all - g.left)}</p>${g.owe.length > 1 ? `<button class="solid" data-gotall="${esc(g.who)}">${g.owe.length} 筆都收到了</button>` : ''}</details></li>`;
+    const sum = due.reduce((n, g) => n + g.left, 0);
+    $('owed').innerHTML = gs.length ? `<details class="all"${S.owedOpen ? ' open' : ''}><summary><span>${sum ? `別人還欠你 <b class="num">${nt(sum)}</b>（${due.length} 人）` : '幫別人付的都收回了'}</span></summary><ul>${gs.map(person).join('')}</ul></details>` : '';
+    const d = $('owed').firstElementChild; if (!d) return;
+    d.ontoggle = ev => { if (ev.target === d) S.owedOpen = d.open; };
+    for (const w of d.querySelectorAll('details.who')) w.ontoggle = () => S.whoOpen[w.dataset.name] = w.open;
+  }
+  async function gotAll(who) {
+    const g = groups().find(x => x.who === who); if (!g?.owe.length) return;
+    const ch = g.owe.map(e => ({ id: e.id, before: e, after: { ...e, got: today() } }));
+    if (await commit(ch)) toast(`收到 ${g.name}還的 ${nt(g.left)}`, revert(ch));
   }
   async function gotBack(id) {
     const e = spend().find(x => x.id === id); if (!e) return;
@@ -210,8 +243,11 @@
     const add = L.isCalc($('n-amt').value) ? (p.amt ? `算出來 ${nt(p.amt)}` : '算出來要大於 0') : '';
     $('hint').textContent = add ? add + (more.length ? '，會一起記：' + more.join('・') : '') : more.length ? '會一起記：' + more.join('・') : L.isIncome(p) ? '這筆會記成收入' : '沒有發票的店也能記';
   }
-  const clearDraft = () => { $('n-ops').hidden = document.activeElement !== $('n-amt'); $('quick').value = $('n-amt').value = $('n-who').value = ''; $('n-other').checked = false; $('n-who').hidden = true; catPicked = false; rHint(); };
-  $('n-other').onchange = () => { $('n-who').hidden = !$('n-other').checked; rHint(); };
+  const clearDraft = () => { $('n-ops').hidden = document.activeElement !== $('n-amt'); $('quick').value = $('n-amt').value = $('n-who').value = ''; $('n-other').checked = false; $('n-who').hidden = $('n-whos').hidden = true; catPicked = false; rHint(); };
+  const rNWho = () => { const on = $('n-other').checked; $('n-who').hidden = !on; $('n-whos').hidden = !on; if (on) whoChips('n-whos', 'n-who'); };
+  $('n-other').onchange = () => { rNWho(); rHint(); };
+  $('n-who').oninput = () => { rNWho(); rHint(); };
+  $('n-whos').onclick = ev => { const n = ev.target.dataset.who; if (n) { $('n-who').value = n; rNWho(); rHint(); } };
   $('quick').oninput = $('n-amt').oninput = rHint;
   $('n-cat').onchange = () => { catPicked = true; };
   $('n-amt').onfocus = () => $('n-ops').hidden = false; // 記完才收起來，中途收會讓下面的按鈕跳動
@@ -224,8 +260,8 @@
     const old = [$('quick').value, $('n-amt').value, catPicked, p.cat], wasOther = [$('n-other').checked, $('n-who').value];
     const e = { ...p, id: uid(), t: p.d === today() ? hm() : '', c: Date.now() }, ch = [{ id: e.id, before: null, after: e }];
     const was = levels(); clearDraft();
-    if (await commit(ch)) { rHint(); toast(`記下 ${title(e)} ${nt(e.amt)}${crossed(was)}`, revert(ch)); }
-    else { [$('quick').value, $('n-amt').value, catPicked] = old; [$('n-other').checked, $('n-who').value] = wasOther; $('n-who').hidden = !wasOther[0]; rHint(); $('n-cat').value = old[3]; }
+    if (await commit(ch)) { rHint(); await remember(e.who); toast(`記下 ${title(e)} ${nt(e.amt)}${crossed(was)}`, revert(ch)); }
+    else { [$('quick').value, $('n-amt').value, catPicked] = old; [$('n-other').checked, $('n-who').value] = wasOther; rNWho(); rHint(); $('n-cat').value = old[3]; }
   };
 
   // ---- 明細 ----
@@ -451,7 +487,7 @@
     $('f-zero').hidden = ed || fx || inc || !L.MEALS.some(m => m.id === pickedCat());
     $('f-save').textContent = S.mode ? '存好' : '記下來';
   }
-  const rWho = () => $('f-whos').innerHTML = whoNames().map(n => `<button type="button" data-who="${esc(n)}" aria-pressed="${n === $('f-who').value}">${esc(n)}</button>`).join('');
+  const rWho = () => whoChips('f-whos', 'f-who');
   $('f-other-on').onchange = () => rSheet();
   $('f-whos').onclick = ev => { const n = ev.target.dataset.who; if (n) { $('f-who').value = n; rWho(); } };
   $('f-who').oninput = () => rWho();
@@ -522,6 +558,7 @@
     if (fav || had) { back.favs = S.prefs.favs || []; patch.favs = fav ? [...rest, { note: e.note, place: e.place, cat: e.cat, amt }] : rest; }
     $('sheet').close();
     if (S.pre) say('記好了，可以掃下一張。');
+    await remember(share.who);
     if (Object.keys(patch).length && !await savePrefs(patch)) return;
     toast((old ? '改好了' : zero ? `${cat(e.cat).name}記為沒花錢` : `記下 ${title(e)} ${nt(amt)}`) + extra + crossed(was), async () => { if (await revert(ch)() && Object.keys(back).length) savePrefs(back); });
   }
@@ -543,6 +580,8 @@
     $('st-rem').textContent = !S.sync.linked ? '要先連接 GitHub，提醒才知道你哪一餐還沒記。' : '時間到了那一餐還沒記，Claude 才會提醒你。預算快用完時，當天最後一次提醒也會說。改時間最慢隔天生效，想今天就生效，到專案對話說一聲。';
     const fx = S.prefs.fixed || [], fl = favs();
     $('st-fixed').innerHTML = fx.map(f => `<button class="row" data-fixed="${esc(f.id)}"><span class="tag ${L.isIncome(f) ? 'inc' : ''}" aria-hidden="true">${f.day}</span><span><strong>${esc(title(f))}</strong><em>每月 ${f.day} 號，${nextText(f)}</em></span><span class="num">${L.isIncome(f) ? '+' : ''}${nt(f.amt)}</span></button>`).join('') || '<p>房租、電話費、訂閱、薪水這類每個月一樣的，設定一次就會自動記。</p>';
+    const owes = new Map(groups().map(g => [g.who, g]));
+    $('st-people').innerHTML = people().map(n => { const g = owes.get(n); return `<div class="inline" style="align-items:center"><span style="flex:1">${esc(n)} <span class="mute">${g ? g.left ? `還欠 ${nt(g.left)}` : '都還清了' : ''}</span></span><button class="warn" data-unperson="${esc(n)}" aria-label="移除 ${esc(n)}">移除</button></div>`; }).join('') || '<p class="mute">幫別人付的時候打過名字，就會自動出現在這裡。</p>';
     $('st-favs').innerHTML = fl.map((f, i) => `<div class="inline" style="align-items:center"><span style="flex:1">${esc(f.note || f.place)} <b class="num">${nt(f.amt)}</b></span><button class="warn" data-unfav="${i}" aria-label="移除 ${esc(f.note || f.place)}">移除</button></div>`).join('') + '<p class="mute">同樣的東西、同樣的金額記過 3 次會自動出現。也可以在記帳時打開「放到常買」。</p>';
     const own = S.prefs.cats || [];
     $('st-cats').innerHTML = own.length ? own.map(c => `<div class="inline" style="align-items:center"><span style="flex:1">${esc(c.name)}</span><button class="warn" data-delcat="${esc(c.id)}">刪除</button></div>`).join('') + '<p class="mute">刪除後，原本的紀錄會歸到「其他」。</p>' : '<p>記一筆的時候，點分類最後面的「＋ 自訂」就能新增。</p>';
@@ -633,6 +672,8 @@
     if ('close' in D) b.closest('dialog').close();
     else if (D.tab) go(D.tab);
     else if (D.got) gotBack(D.got);
+    else if ('gotall' in D) gotAll(D.gotall);
+    else if ('unperson' in D) savePrefs({ people: people().filter(n => n !== D.unperson) });
     else if ('owed' in D) { S.owedOpen = true; S.month = today().slice(0, 7); S.q = S.qcat = ''; $('q').value = ''; go('list'); }
     else if (D.meal) { const l = all().filter(e => e.d === today() && e.cat === D.meal); l.length === 1 ? openSheet(l[0], 'edit') : openSheet({ cat: D.meal }); }
     else if (D.edit) { const e = all().find(x => x.id === D.edit); if (e) openSheet(e, 'edit'); }
