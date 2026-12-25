@@ -21,9 +21,10 @@
 --bg:light-dark(#fff,#181715);--ink:light-dark(#1f1c17,#f4f1ea);--mute:light-dark(#66615a,#aba69c);
 --soft:light-dark(#f3f3f1,#262421);--line:light-dark(#e3e2de,#383530);
 --yolk:light-dark(#ffd23f,#e6b62c);--on:#1f1c17;--on2:#54471c;--box:#1f1c17;--cell:#fffdf6;
+--h1:light-dark(#f6ecca,#413823);--h2:light-dark(#f9e39c,#5c4d24);--h3:light-dark(#fcdb6d,#776126);--h4:light-dark(#ffd23f,#e6b62c);
 --red:light-dark(#c9341b,#ff8a70);--redbg:light-dark(#ffe9e3,#46231b);
 --round:"Chiron GoRound TC","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
-@supports not (color:light-dark(#000,#fff)){:root{--bg:#fff;--ink:#1f1c17;--mute:#66615a;--soft:#f3f3f1;--line:#e3e2de;--yolk:#ffd23f;--red:#c9341b;--redbg:#ffe9e3}}
+@supports not (color:light-dark(#000,#fff)){:root{--bg:#fff;--ink:#1f1c17;--mute:#66615a;--soft:#f3f3f1;--line:#e3e2de;--yolk:#ffd23f;--h1:#f6ecca;--h2:#f9e39c;--h3:#fcdb6d;--h4:#ffd23f;--red:#c9341b;--redbg:#ffe9e3}}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -160,6 +161,16 @@ tr.on th,tr.on td{font-weight:700}
 .ticks span{position:absolute;transform:translateY(50%);left:0;line-height:1}
 .xs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);font-size:13px;color:var(--mute);padding-top:5px;text-align:center}
 .xs span{white-space:nowrap;overflow:visible;display:flex;justify-content:center}
+.wk,.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.wk{margin:4px 0;font-size:13px;color:var(--mute);text-align:center}
+.days button{min-height:54px;padding:5px 0 6px;border-radius:10px;background:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:space-between;line-height:1.25}
+.days span{font-size:13px;min-width:22px;border-radius:11px}
+.days b{font-size:13px;letter-spacing:-.02em;white-space:nowrap}
+.days .later{background:none}.days .later span{color:var(--mute)}.days .later[class*=h] span{color:inherit}
+.days .h1{background:var(--h1)}.days .h2{background:var(--h2)}.days .h3{background:var(--h3)}.days .h4{background:var(--h4);color:#1f1c17}
+.days .now span{background:#1f1c17;color:#fff;font-weight:700}
+.days [aria-pressed=true]{outline:2.5px solid var(--ink);outline-offset:0}
+#cal-day{margin:18px 0 0;scroll-margin-bottom:12px}
 .read{min-height:48px;display:flex;align-items:center;gap:10px;font-size:15px}
 .read button{margin-left:auto;text-decoration:underline;text-underline-offset:3px;padding:0 4px;flex:none}
 .cat{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;width:100%;padding:10px 0;text-align:left;border-radius:8px}
@@ -228,7 +239,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
  .cols{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:48px}
  .bento button{min-height:186px;padding:16px}.bento svg{height:84px}.bento .num{font-size:26px}
  dialog{margin:auto;border-radius:26px}
- .plot{height:240px}
+ .plot{height:240px}.days{gap:5px}.days button{min-height:62px}.days b{font-size:14px}
 }
 @media(max-width:350px){.bento button{padding:10px 8px}.bento small{font-size:12px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}

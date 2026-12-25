@@ -53,7 +53,7 @@ const exe = process.env.CHROME || undefined;
   await p.click('[data-tab=stats]'); await tick(); await shot('09-week'); console.log(await T('#p-sum'), await T('#p-diff'), '|', (await T('#notes')).replace(/\n/g, ' '));
   await p.evaluate(() => document.getElementById('main').scrollTop = 600); await shot('10-week2');
   await p.click('#s-month'); await tick(); await p.click('[data-pick="2026-12-23"]'); await tick(); await shot('11-month'); console.log(await T('#p-sum'), await T('#p-diff'), '|', (await T('#notes')).replace(/\n/g, ' '));
-  await p.click('[data-day]'); await tick(); A.ok(await p.locator('#v-list').isVisible());
+  A.ok(await p.locator('#cal-day .row').count()); await p.click('#s-week'); await tick(); await p.click('[data-pick="2026-12-23"]'); await p.click('[data-day]'); await tick(); A.ok(await p.locator('#v-list').isVisible()); // 每週才有「看明細」，每月直接列在月曆下面
   // 存檔失敗要復原
   await p.click('[data-tab=today]'); await p.evaluate(() => window.__fail = 1); await p.fill('#quick', '午餐'); await p.fill('#n-amt', '33'); await p.click('#say .solid'); await tick(); A.equal(await T('#today-sum'), '$167'); A.equal(await p.inputValue('#quick') + await p.inputValue('#n-amt'), '午餐33'); A.match(await T('#toast-t'), /沒有存/); await p.evaluate(() => window.__fail = 0);
   await p.click('#open-set'); await tick(); await shot('12-settings'); await p.click('#export'); await tick(); console.log(await p.evaluate(() => __saved.name + ' ' + __saved.text.split('\r\n').length + ' ' + __saved.text.split('\r\n')[1]));

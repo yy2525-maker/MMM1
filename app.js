@@ -237,6 +237,18 @@
   }
 
   // ---- 分析 ----
+  // 每月用月曆看。一列是一週，從週一開始，跟每週分析同一種算法。顏色照當月花費的排名分四級，一兩天的大筆才不會把其他天都洗白
+  const short = n => n < 10000 ? Math.round(n).toLocaleString('en-US') : (n < 100000 ? (n / 10000).toFixed(1).replace('.0', '') : Math.round(n / 10000)) + '萬';
+  function calHtml(s, pick) {
+    const t = today(), n = {}, rank = Object.values(s.byDay).filter(v => v > 0).sort((a, b) => a - b);
+    for (const e of s.cur) n[e.d] = (n[e.d] || 0) + 1;
+    const level = v => v > 0 ? Math.ceil((rank.lastIndexOf(v) + 1) / rank.length * 4) : 0;
+    const cell = d => {
+      const v = s.byDay[d], has = d in s.byDay;
+      return `<button data-pick="${d}" class="${has ? 'h' + level(v) : ''}${d === t ? ' now' : ''}${d > t ? ' later' : ''}" aria-pressed="${d === pick}" aria-label="${L.md(d)}（${L.wd(d)}）${has ? `${nt(v)}，${n[d]} 筆` : '沒有花費'}"><span>${+d.slice(8)}</span><b class="num">${has ? short(v) : ''}</b></button>`;
+    };
+    return `<div class="cal"><div class="wk" aria-hidden="true">${[...'一二三四五六日'].map(w => `<span>${w}</span>`).join('')}</div><div class="days">${s.days.map(cell).join('').replace('<button', `<button style="grid-column:${(L.toDate(s.a).getDay() + 6) % 7 + 1}"`)}</div></div>`;
+  }
   function rStats() {
     const t = today(), s = L.stats(spend(), S.kind, S.off, t), wk = S.kind === 'week';
     $('s-week').setAttribute('aria-pressed', wk); $('s-month').setAttribute('aria-pressed', !wk);
@@ -251,11 +263,15 @@
 
     const top = L.niceMax(Math.max(0, ...Object.values(s.byDay))), pick = s.days.includes(S.pick) ? S.pick : '';
     const pl = pick ? s.cur.filter(e => e.d === pick) : [], maxDay = Object.entries(s.byDay).sort((a, b) => b[1] - a[1])[0];
-    $('chart').innerHTML = !s.cur.length ? `<p class="empty">這段時間還沒有紀錄</p>` :
+    if (!wk) {
+      const l = pick ? all().filter(e => e.d === pick).sort(newest) : [], ds = dupIds();
+      $('chart').innerHTML = calHtml(s, pick) + (pick ? `<div class="day" id="cal-day"><header><span>${L.md(pick)}（${L.wd(pick)}）</span><span class="num">${nt(L.total(pl))}</span></header>${l.length ? `<ul>${l.map(e => rowHtml(e, ds.has(e.id))).join('')}</ul>` : '<p class="empty">這天沒有紀錄</p>'}</div>` :
+        `<p class="mute" style="margin-top:10px">${maxDay?.[1] > 0 ? `最多的是 ${L.md(maxDay[0])}（${L.wd(maxDay[0])}）${nt(maxDay[1])}，顏色越深花越多。` : ''}點一天看那天的明細。</p>`);
+    } else $('chart').innerHTML = !s.cur.length ? `<p class="empty">這段時間還沒有紀錄</p>` :
       `<div class="read">${pick ? `<span>${L.md(pick)}（${L.wd(pick)}）<b class="num">${nt(L.total(pl))}</b>，${pl.length} 筆</span>${pl.length ? `<button data-day="${pick}">看明細</button>` : ''}` : `<span class="mute">最多的是 ${L.md(maxDay[0])}（${L.wd(maxDay[0])}）${nt(maxDay[1])}。點長條看當天</span>`}</div>
       <div class="chart"><div class="plot ${pick ? 'pick' : ''}"><u style="top:0"></u><u style="top:50%"></u>${s.days.map(d => `<button data-pick="${d}" aria-pressed="${d === pick}" aria-label="${L.md(d)} ${nt(s.byDay[d] || 0)}"><i style="height:${(s.byDay[d] || 0) / top * 100}%"></i></button>`).join('')}${s.avg > top * .04 ? `<s style="bottom:${s.avg / top * 100}%"></s>` : ''}</div>
       <div class="ticks num" aria-hidden="true"><span style="bottom:100%">${top.toLocaleString('en-US')}</span><span style="bottom:50%">${(top / 2).toLocaleString('en-US')}</span></div>
-      <div class="xs" aria-hidden="true">${s.days.map((d, i) => `<span>${wk ? L.wd(d) : i % 7 === 0 ? +d.slice(8) : ''}</span>`).join('')}</div></div>
+      <div class="xs" aria-hidden="true">${s.days.map(d => `<span>${L.wd(d)}</span>`).join('')}</div></div>
       <p class="mute" style="margin-top:6px">虛線是平均每天 ${nt(s.avg)}</p>`;
 
     const big = s.cats[0]?.amt || 1;
@@ -548,8 +564,8 @@
     else if ('dup' in D) go('list');
     else if (D.merge) resolvePair(+D.merge, true);
     else if (D.keep) resolvePair(+D.keep, false);
-    else if (D.pick) { S.pick = S.pick === D.pick ? '' : D.pick; rStats(); document.querySelector(`[data-pick="${D.pick}"]`)?.focus({ preventScroll: true }); }
-    else if (D.day) { S.month = D.day.slice(0, 7); S.q = S.qcat = ''; $('q').value = ''; go('list'); [...document.querySelectorAll('.day header')].find(h => h.textContent.includes(`${L.md(D.day)}（`))?.scrollIntoView({ block: 'start' }); }
+    else if (D.pick) { S.pick = S.pick === D.pick ? '' : D.pick; rStats(); document.querySelector(`[data-pick="${D.pick}"]`)?.focus({ preventScroll: true }); $('cal-day')?.scrollIntoView({ block: 'nearest' }); }
+    else if (D.day) { S.month = D.day.slice(0, 7); S.q = S.qcat = ''; $('q').value = ''; go('list'); [...document.querySelectorAll('#days .day header')].find(h => h.textContent.includes(`${L.md(D.day)}（`))?.scrollIntoView({ block: 'start' }); }
     else if (D.cat) { S.qcat = D.cat; S.q = ''; $('q').value = ''; S.month = L.period(S.kind, S.off, today()).b.slice(0, 7); if (S.month > today().slice(0, 7)) S.month = today().slice(0, 7); go('list'); }
     else if (D.delcat) savePrefs({ cats: S.prefs.cats.filter(c => c.id !== D.delcat) });
     else if (b.id === 'im-cancel') { S.im = null; rImport(); }
