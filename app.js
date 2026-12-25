@@ -105,7 +105,7 @@
     const c = cat(e.cat), sub = [showDay ? L.md(e.d) : '', e.place || e.note ? c.name : '', e.place && e.note ? e.note : '', e.inv ? '發票' : '', e.fx ? '每月固定' : ''].filter(Boolean).join('・');
     const owe = e.other > 0 ? `<span class="${e.got ? '' : 'owe'}">${e.split ? `分帳・${e.got ? '已收齊' : `${L.debts(e).filter(x => !x.got).length} 人欠你`}` : `${esc(e.who || '別人')}${e.got ? '已還你' : '欠你'}`}</span>` : '';
     const eq = L.calcNote(e.eq, e.amt); // 用加減乘除記的，金額下面留著算式
-    return `<li><button class="row" data-edit="${esc(e.id)}"><span class="tag ${c.eat ? 'eat' : c.inc ? 'inc' : ''}" aria-hidden="true">${esc(c.name[0])}</span><span><strong>${esc(title(e))}</strong><em>${[dup ? '<span class="dup">疑似重複</span>' : '', owe, esc(sub)].filter(Boolean).join('・')}</em></span><span class="num">${c.inc ? '+' : ''}${nt(e.amt)}${eq ? `<small>${eq.replace(/-/g, '−').replace(/[+−×÷]/g, '<wbr>$&')}</small>` : ''}${e.other > 0 ? `<small>我的 ${nt(L.mine(e))}</small>` : ''}</span></button></li>`;
+    return `<li><button class="row" data-edit="${esc(e.id)}"><span class="tag ${c.eat ? 'eat' : c.inc ? 'inc' : ''}" aria-hidden="true">${esc(c.name[0])}</span><span><strong>${esc(title(e))}</strong><em>${[dup ? '<span class="dup">疑似重複</span>' : '', owe, esc(sub)].filter(Boolean).join('・')}</em></span><span class="num ${c.inc ? 'amt-in' : 'amt-out'}">${c.inc ? '+' : ''}${nt(e.amt)}${eq ? `<small>${eq.replace(/-/g, '−').replace(/[+−×÷]/g, '<wbr>$&')}</small>` : ''}${e.other > 0 ? `<small>我的 ${nt(L.mine(e))}</small>` : ''}</span></button></li>`;
   }
   const dupIds = () => new Set(dupes().flatMap(p => [p.keep.id, p.drop.id]));
   const newest = (a, b) => (b.t || '').localeCompare(a.t || '') || (b.c || 0) - (a.c || 0);
@@ -246,6 +246,7 @@
     const more = [p.d !== today() ? dayName(p.d) : '', p.place, !$('n-amt').value && p.amt ? nt(p.amt) : ''].filter(Boolean);
     const add = L.isCalc($('n-amt').value) ? (p.amt ? `= ${nt(p.amt)}` : '要大於 0') : '';
     $('hint').textContent = add ? [add, ...more].join('・') : more.length ? '會記：' + more.join('・') : L.isIncome(p) ? '記成收入' : '';
+    $('hint').classList.toggle('amt-in', !add && !more.length && !!L.isIncome(p));
   }
   const clearDraft = () => { $('n-ops').hidden = document.activeElement !== $('n-amt'); $('quick').value = $('n-amt').value = $('n-who').value = ''; $('n-other').checked = false; $('n-who').hidden = $('n-whos').hidden = true; catPicked = false; rHint(); };
   const rNWho = () => { const on = $('n-other').checked; $('n-who').hidden = !on; $('n-whos').hidden = !on; if (on) whoChips('n-whos', 'n-who'); };
@@ -280,10 +281,10 @@
     if (document.activeElement !== sel) sel.innerHTML = `<option value="">全部分類</option>` + catOpts(S.qcat);
     const hit = (text ? L.search(all(), text, id => cat(id).name) : mon).filter(e => !S.qcat || e.cat === S.qcat);
     const show = text ? hit : mon; $('m-sum').textContent = nt(out(show)); const forOthers = owedSum(show.filter(e => e.other > 0));
-    $('m-inc').textContent = [inc(show) ? `收入 ${nt(inc(show))}` : '', forOthers ? `我幫人付 ${nt(forOthers)}` : ''].filter(Boolean).join('　');
+    $('m-inc').innerHTML = [inc(show) ? `<span class="amt-in">收入 ${nt(inc(show))}</span>` : '', forOthers ? `我幫人付 ${nt(forOthers)}` : ''].filter(Boolean).join('　');
     const days = {}; for (const e of hit) (days[e.d] = days[e.d] || []).push(e);
     const keys = Object.keys(days).sort().reverse(), ds = dupIds(); let left = 300;
-    $('days').innerHTML = keys.length ? (text || S.qcat ? `<p class="mute" style="margin-bottom:12px">${hit.length} 筆${hit.length > 1 && out(hit) && !inc(hit) ? `・平均 ${nt(out(hit) / hit.length)}` : ''}${S.qcat && !text ? `・共 ${nt(out(hit) + inc(hit))}` : ''}</p>` : '') + keys.map(d => left <= 0 ? '' : (left -= days[d].length, `<div class="day"><header><span>${d.slice(0, 4) !== today().slice(0, 4) ? d.slice(0, 4) + '/' : ''}${L.md(d)}（${L.wd(d)}）</span><span class="num">${nt(out(days[d]))}</span></header><ul>${days[d].sort(newest).map(e => rowHtml(e, ds.has(e.id))).join('')}</ul></div>`)).join('') : `<p class="empty">${text || S.qcat ? '找不到' : '還沒有紀錄'}</p>`;
+    $('days').innerHTML = keys.length ? (text || S.qcat ? `<p class="mute" style="margin-bottom:12px">${hit.length} 筆${hit.length > 1 && out(hit) && !inc(hit) ? `・平均 ${nt(out(hit) / hit.length)}` : ''}${S.qcat && !text ? `・共 ${nt(out(hit) + inc(hit))}` : ''}</p>` : '') + keys.map(d => left <= 0 ? '' : (left -= days[d].length, `<div class="day"><header><span>${d.slice(0, 4) !== today().slice(0, 4) ? d.slice(0, 4) + '/' : ''}${L.md(d)}（${L.wd(d)}）</span><span class="num">${inc(days[d]) ? `<span class="amt-in">+${nt(inc(days[d]))}</span>　` : ''}${out(days[d]) || !inc(days[d]) ? `<span class="amt-out">${nt(out(days[d]))}</span>` : ''}</span></header><ul>${days[d].sort(newest).map(e => rowHtml(e, ds.has(e.id))).join('')}</ul></div>`)).join('') : `<p class="empty">${text || S.qcat ? '找不到' : '還沒有紀錄'}</p>`;
   }
   const shiftMonth = n => { const [y, m] = S.month.split('-').map(Number); S.month = L.ymd(new Date(y, m - 1 + n, 1)).slice(0, 7); rList(); };
   $('m-prev').onclick = () => shiftMonth(-1); $('m-next').onclick = () => shiftMonth(1);
@@ -326,7 +327,7 @@
     const pl = pick ? s.cur.filter(e => e.d === pick) : [], maxDay = Object.entries(s.byDay).sort((a, b) => b[1] - a[1])[0];
     if (!wk) {
       const l = pick ? all().filter(e => e.d === pick).sort(newest) : [], ds = dupIds();
-      $('chart').innerHTML = calHtml(s, pick) + (pick ? `<div class="day" id="cal-day"><header><span>${L.md(pick)}（${L.wd(pick)}）</span><span class="num">${nt(L.total(pl))}</span></header>${l.length ? `<ul>${l.map(e => rowHtml(e, ds.has(e.id))).join('')}</ul>` : '<p class="empty">這天沒有紀錄</p>'}</div>` :
+      $('chart').innerHTML = calHtml(s, pick) + (pick ? `<div class="day" id="cal-day"><header><span>${L.md(pick)}（${L.wd(pick)}）</span><span class="num amt-out">${nt(L.total(pl))}</span></header>${l.length ? `<ul>${l.map(e => rowHtml(e, ds.has(e.id))).join('')}</ul>` : '<p class="empty">這天沒有紀錄</p>'}</div>` :
         `<p class="mute" style="margin-top:10px">點日期看明細</p>`);
     } else $('chart').innerHTML = !s.cur.length ? `<p class="empty">還沒有紀錄</p>` :
       `<div class="read">${pick ? `<span>${L.md(pick)}（${L.wd(pick)}）<b class="num">${nt(L.total(pl))}</b>，${pl.length} 筆</span>${pl.length ? `<button data-day="${pick}">明細</button>` : ''}` : `<span class="mute">點長條看當天</span>`}</div>
@@ -346,7 +347,7 @@
     const sv = wk ? [] : L.savings(all(), t), one = sv.find(x => x.m === s.a.slice(0, 7)), sign = n => (n < 0 ? '-' : '') + nt(Math.abs(n));
     $('save').innerHTML = wk ? '' : `<h2>存了多少</h2>` + (!sv.some(x => x.inc) ? '<p class="empty">記了收入才算得出來<br><button class="solid" data-income style="margin-top:12px">記一筆收入</button></p>' :
       (one ? `<p class="saved"><span>${one.inc ? (one.save < 0 ? '花超過收入' : `${name || range}${one.m === t.slice(0, 7) ? '目前' : ''}存下`) : `${name || range}沒記收入`}</span><b class="num">${one.inc ? nt(Math.abs(one.save)) : ''}</b></p>` : '') +
-      `<table><thead><tr><th>月份</th><th>收入</th><th>花費</th><th>存下</th></tr></thead><tbody>${sv.filter(x => x.any).map(x => `<tr${x === one ? ' class="on"' : ''}><th scope="row">${x.m.slice(0, 4) !== t.slice(0, 4) ? x.m.slice(0, 4) + '/' : ''}${+x.m.slice(5)}月</th><td>${x.inc ? nt(x.inc) : '—'}</td><td>${nt(x.out)}</td><td><b>${x.inc ? sign(x.save) : ''}</b></td></tr>`).join('')}</tbody></table>`);
+      `<table><thead><tr><th>月份</th><th>收入</th><th>花費</th><th>存下</th></tr></thead><tbody>${sv.filter(x => x.any).map(x => `<tr${x === one ? ' class="on"' : ''}><th scope="row">${x.m.slice(0, 4) !== t.slice(0, 4) ? x.m.slice(0, 4) + '/' : ''}${+x.m.slice(5)}月</th><td class="${x.inc ? 'amt-in' : ''}">${x.inc ? nt(x.inc) : '—'}</td><td class="amt-out">${nt(x.out)}</td><td><b>${x.inc ? sign(x.save) : ''}</b></td></tr>`).join('')}</tbody></table>`);
 
     const notes = [];
     if (s.cats.length) {
@@ -750,7 +751,7 @@
     rSync();
     $('st-rem').textContent = !S.sync.linked ? '連接 GitHub 後才會提醒' : '沒記才提醒，欠款併在最後一次。改時間隔天生效';
     const fx = S.prefs.fixed || [], fl = favs();
-    $('st-fixed').innerHTML = fx.map(f => `<button class="row" data-fixed="${esc(f.id)}"><span class="tag ${L.isIncome(f) ? 'inc' : ''}" aria-hidden="true">${f.day}</span><span><strong>${esc(title(f))}</strong><em>每月 ${f.day} 號，${nextText(f)}</em></span><span class="num">${L.isIncome(f) ? '+' : ''}${nt(f.amt)}</span></button>`).join('') || '<p class="mute">房租、訂閱這類，設一次自動記</p>';
+    $('st-fixed').innerHTML = fx.map(f => `<button class="row" data-fixed="${esc(f.id)}"><span class="tag ${L.isIncome(f) ? 'inc' : ''}" aria-hidden="true">${f.day}</span><span><strong>${esc(title(f))}</strong><em>每月 ${f.day} 號，${nextText(f)}</em></span><span class="num ${L.isIncome(f) ? 'amt-in' : 'amt-out'}">${L.isIncome(f) ? '+' : ''}${nt(f.amt)}</span></button>`).join('') || '<p class="mute">房租、訂閱這類，設一次自動記</p>';
     const owes = new Map(groups().map(g => [g.who, g]));
     $('st-people').innerHTML = people().map(n => { const g = owes.get(n); return `<div class="inline" style="align-items:center"><span style="flex:1">${esc(n)} <span class="mute">${g ? g.left ? `欠你 ${nt(g.left)}` : '都還清了' : ''}</span></span><button class="warn" data-unperson="${esc(n)}" aria-label="移除 ${esc(n)}">移除</button></div>`; }).join('') || '<p class="mute">代墊時打的名字會出現在這</p>';
     $('st-favs').innerHTML = fl.map((f, i) => `<div class="inline" style="align-items:center"><span style="flex:1">${esc(f.note || f.place)} <b class="num">${nt(f.amt)}</b></span><button class="warn" data-unfav="${i}" aria-label="移除 ${esc(f.note || f.place)}">移除</button></div>`).join('') + '<p class="mute">記 3 次會自動出現</p>';

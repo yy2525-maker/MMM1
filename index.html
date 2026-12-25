@@ -22,9 +22,9 @@
 --soft:light-dark(#f3f3f1,#262421);--line:light-dark(#e3e2de,#383530);
 --yolk:light-dark(#ffd23f,#e6b62c);--on:#1f1c17;--on2:#54471c;--box:#1f1c17;--cell:#fffdf6;
 --h1:light-dark(#f6ecca,#413823);--h2:light-dark(#f9e39c,#5c4d24);--h3:light-dark(#fcdb6d,#776126);--h4:light-dark(#ffd23f,#e6b62c);
---red:light-dark(#c9341b,#ff8a70);--redbg:light-dark(#ffe9e3,#46231b);
+--red:light-dark(#c9341b,#ff8a70);--in:light-dark(#13774a,#63cf93);--redbg:light-dark(#ffe9e3,#46231b);
 --round:"Chiron GoRound TC","PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
-@supports not (color:light-dark(#000,#fff)){:root{--bg:#fff;--ink:#1f1c17;--mute:#66615a;--soft:#f3f3f1;--line:#e3e2de;--yolk:#ffd23f;--h1:#f6ecca;--h2:#f9e39c;--h3:#fcdb6d;--h4:#ffd23f;--red:#c9341b;--redbg:#ffe9e3}}
+@supports not (color:light-dark(#000,#fff)){:root{--bg:#fff;--ink:#1f1c17;--mute:#66615a;--soft:#f3f3f1;--line:#e3e2de;--yolk:#ffd23f;--h1:#f6ecca;--h2:#f9e39c;--h3:#fcdb6d;--h4:#ffd23f;--red:#c9341b;--in:#13774a;--redbg:#ffe9e3}}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -126,7 +126,7 @@ main{flex:1;overflow-y:auto;overflow-x:clip;-webkit-overflow-scrolling:touch;ove
 .budset{margin-top:12px;font-weight:600;padding:0 4px;text-decoration:underline;text-underline-offset:4px}
 #favs{margin-bottom:20px}#favs h2{font-size:14px;font-weight:600;font-family:inherit;color:var(--mute)}
 #favs .chips button{font-weight:600}
-.tag.inc{background:var(--ink);color:var(--bg)}
+.tag.inc{background:var(--in);color:var(--bg)}
 .chk{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;font-weight:600;cursor:pointer}
 .chk input{flex:none;width:52px;height:32px;min-height:0;padding:0;border-radius:16px;border:0;background:light-dark(#c9c6bf,#4b473f);position:relative;cursor:pointer}
 .chk input::after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:12px;background:#fff;transition:left .15s}
@@ -263,6 +263,10 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
 #sp-out:empty{display:none}
 #sp-out li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
 #sp-out li>span>span{display:block}#sp-out .num{font-size:20px}
+/* 支出紅、收入綠；收入另外有「+」，不只靠顏色分 */
+.amt-out{color:var(--red)}.amt-in{color:var(--in)}
+.top .amt-out{color:#a3240f}.top .amt-in{color:#0b5c38}
+#f-kind [data-kind=out][aria-pressed=true]{background:var(--red)}#f-kind [data-kind=in][aria-pressed=true]{background:var(--in)}
 
 @media(min-width:820px){
  .cols{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:48px}
@@ -305,7 +309,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
     </form>
     <div class="more"><p class="hint" id="hint" aria-live="polite"></p><button type="button" class="ghost" id="n-near">定位店家</button><button type="button" class="ghost" id="n-more">店名・日期</button></div>
    </div>
-   <div><div class="head"><h2>今天</h2><span class="num" id="today-sum"></span></div><div id="today-list"></div></div>
+   <div><div class="head"><h2>今天</h2><span class="num amt-out" id="today-sum"></span></div><div id="today-list"></div></div>
   </div>
  </div>
 </section>
@@ -313,7 +317,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
 <section id="v-list" hidden>
  <div class="top"><div class="pad">
   <div class="nav"><button id="m-prev" aria-label="上個月">‹</button><span id="m-name"></span><button id="m-next" aria-label="下個月">›</button></div>
-  <p class="num" style="font-size:34px;text-align:center;margin-top:8px" id="m-sum"></p>
+  <p class="num amt-out" style="font-size:34px;text-align:center;margin-top:8px" id="m-sum"></p>
   <p class="mute" style="text-align:center;font-weight:600" id="m-inc"></p>
  </div></div>
  <div class="pad body">
@@ -328,7 +332,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
  <div class="top"><div class="pad">
   <div class="bar" style="justify-content:space-between"><div class="seg"><button id="s-week" aria-pressed="true">每週</button><button id="s-month" aria-pressed="false">每月</button></div></div>
   <div class="nav"><button id="p-prev" aria-label="上一期">‹</button><span id="p-name"></span><button id="p-next" aria-label="下一期">›</button></div>
-  <p class="num big" id="p-sum"></p>
+  <p class="num big amt-out" id="p-sum"></p>
   <p id="p-diff" style="font-weight:600"></p>
   <p id="p-bud" style="font-weight:600"></p>
  </div></div>
