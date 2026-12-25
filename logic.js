@@ -291,7 +291,29 @@ const L = (() => {
     }
     return out.sort((x, y) => y.keep.d.localeCompare(x.keep.d));
   }
-  const merge = (k, x) => ({ ...k, place: k.place || x.place, note: k.note || x.note, inv: k.inv || x.inv || '', items: k.items || x.items || '', eq: k.eq || x.eq || '', seller: k.seller || x.seller || '', other: k.other || x.other || 0, who: k.who || x.who || '', got: k.got || x.got || '', ok: [...new Set([...(k.ok || []), ...(x.ok || [])])].filter(i => i !== k.id && i !== x.id) });
+  const merge = (k, x) => ({ ...k, place: k.place || x.place, note: k.note || x.note, inv: k.inv || x.inv || '', items: k.items || x.items || '', eq: k.eq || x.eq || '', seller: k.seller || x.seller || '', other: k.other || x.other || 0, who: k.who || x.who || '', got: k.got || x.got || '', ok: [...new Set([...(k.ok || []), ...(x.ok || [])])].filter(i => i !== k.id && i !== x.id), ...(k.split || x.split ? { split: k.split || x.split } : {}) });
+
+  // ---- 分帳 ----
+  // split = { people: ['', '小明'], lines: [{ n: 品名, a: 金額, w: [誰吃] }], got: { 名字: 還錢那天 } }。'' 是我，w 空的代表大家分
+  const eats = (l, who) => !l.w?.length || l.w.includes(who);
+  // 每個人該出多少，加起來一定等於 amt。服務費、折扣照各自吃的比例分；除不盡的零頭由排前面的（我）出
+  function shares(amt, split) {
+    const people = split.people, raw = people.map(() => 0);
+    for (const l of split.lines?.length ? split.lines : [{ a: amt }]) {
+      const who = people.filter(n => eats(l, n)), list = who.length ? who : people;
+      for (const n of list) raw[people.indexOf(n)] += l.a / list.length;
+    }
+    const sum = raw.reduce((a, b) => a + b, 0), exact = raw.map(v => sum ? v * amt / sum : amt / people.length), out = exact.map(v => Math.floor(v + 1e-6));
+    const order = exact.map((v, i) => [Math.round((v - out[i]) * 1e6), i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+    for (let k = 0, rest = amt - out.reduce((a, b) => a + b, 0); k < rest; k++) out[order[k % order.length][1]]++;
+    return people.map((who, i) => ({ who, a: out[i] }));
+  }
+  const ate = (split, who) => (split.lines || []).filter(l => l.n && eats(l, who)).map(l => l.n).join('、');
+  // 別人欠我的：代墊是一個人，分帳是好幾個人
+  function debts(e) {
+    if (e.split) return shares(e.amt, e.split).filter(s => s.who && s.a > 0).map(s => ({ who: s.who, a: s.a, got: e.split.got?.[s.who] || '' }));
+    return e.other > 0 ? [{ who: e.who || '', a: Math.min(e.other, e.amt), got: e.got || '' }] : [];
+  }
 
   // ---- 統計 ----
   function period(kind, off, today) {
@@ -379,7 +401,7 @@ const L = (() => {
       if ((m = t.match(/^(\d{1,2})月$/))) return e => +e.d.slice(5, 7) === +m[1];
       if ((m = t.match(/^(\d{1,2})[\/月](\d{1,2})日?$/))) return e => +e.d.slice(5, 7) === +m[1] && +e.d.slice(8) === +m[2];
       const n = /^\$?[\d,]+$/.test(t) ? +t.replace(/[$,]/g, '') : NaN;
-      return e => e.amt === n || half([e.place, e.note, e.inv, e.items, catName(e.cat), e.other > 0 ? `代墊 幫別人付 幫${e.who || ''}付` : ''].join(' ')).toLowerCase().includes(t);
+      return e => e.amt === n || half([e.place, e.note, e.inv, e.items, catName(e.cat), e.other > 0 ? `代墊 幫別人付 幫${e.who || ''}付` : '', e.split ? `分帳 ${e.split.lines.map(l => l.n).join(' ')}` : ''].join(' ')).toLowerCase().includes(t);
     });
     return list.filter(e => terms.every(f => f(e)));
   }
@@ -409,6 +431,6 @@ const L = (() => {
   }
   function niceMax(v) { if (v <= 0) return 100; const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 4, 5, 10].map(k => k * p).find(x => x >= v); }
 
-  return { CATS, INCOME, isIncome, mine, parseQr, MEALS, addMonth, dayIn, fixedId, dueFixed, pendingFixed, firstMonth, nextFixed, budget, favKey, frequent, savings, search, status, reminders, remind, tidy, calc, isCalc, calcNote, ymd, toDate, addDays, dayDiff, wd, md, readDay, guess, guessInvoice, shopKey, sameShop, parseQuick, decode, parseInvoices, findDupes, merge, period, stats, total, niceMax, mealAt };
+  return { CATS, INCOME, isIncome, mine, shares, ate, debts, parseQr, MEALS, addMonth, dayIn, fixedId, dueFixed, pendingFixed, firstMonth, nextFixed, budget, favKey, frequent, savings, search, status, reminders, remind, tidy, calc, isCalc, calcNote, ymd, toDate, addDays, dayDiff, wd, md, readDay, guess, guessInvoice, shopKey, sameShop, parseQuick, decode, parseInvoices, findDupes, merge, period, stats, total, niceMax, mealAt };
 })();
 if (typeof module !== 'undefined') module.exports = L;

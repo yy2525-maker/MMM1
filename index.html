@@ -254,6 +254,14 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
 .toast button{color:light-dark(#ffd23f,#8a5d00);font-weight:700;flex:none}
 .toast span{padding:6px 12px 6px 0}
 
+#sp-lines{display:grid;gap:14px}
+.line{display:grid;grid-template-columns:minmax(0,1fr) 92px 44px;gap:8px}
+.line>button{padding:0;font-size:22px;color:var(--mute)}
+.line .chips{grid-column:1/-1;margin:0}
+#sp-out:empty{display:none}
+#sp-out li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+#sp-out li>span>span{display:block}#sp-out .num{font-size:20px}
+
 @media(min-width:820px){
  .cols{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:48px}
  .bento button{min-height:186px;padding:16px}.bento svg{height:84px}.bento .num{font-size:26px}
@@ -273,7 +281,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
    <svg class="bot" viewBox="0 0 44 44" aria-hidden="true"><path d="M22 3v7" stroke="#1f1c17" stroke-width="3" stroke-linecap="round"/><circle cx="22" cy="4" r="3.2" fill="#c9341b"/><rect x="4" y="10" width="36" height="29" rx="11" fill="#1f1c17"/><rect class="eye" x="13" y="19" width="5" height="9" rx="2.5" fill="#fffdf6"/><rect class="eye" x="26" y="19" width="5" height="9" rx="2.5" fill="#fffdf6"/></svg>
    <b id="date"></b><button id="open-find">搜尋</button><button id="open-set">設定</button>
   </div>
-  <h1 id="ask">正在拿你的紀錄…</h1>
+  <h1 id="ask">讀取中…</h1>
   <div class="bento" id="bento"></div>
   <div id="budget"></div>
   <div id="owe-top"></div>
@@ -283,19 +291,19 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
   <div class="cols">
    <div>
     <div id="favs"></div>
-    <h2>手動記一筆</h2>
+    <div class="head"><h2>記一筆</h2><button type="button" class="ghost" id="open-split">聚餐分帳</button></div>
     <form class="say" id="say" autocomplete="off">
-     <label>買了什麼<input id="quick" placeholder="例如 便當" enterkeyhint="next"></label>
+     <label>買了什麼<input id="quick" placeholder="便當" enterkeyhint="next"></label>
      <label>金額<input id="n-amt" inputmode="decimal" placeholder="0" enterkeyhint="done" autocomplete="off"></label>
      <div class="ops" id="n-ops" data-ops="n-amt" hidden></div>
      <label>分類<span class="sel"><select id="n-cat"></select></span></label>
      <button class="solid">記下</button>
-     <div class="forwho"><label><input type="checkbox" id="n-other">幫別人付</label><input id="n-who" maxlength="12" placeholder="幫誰（可不填）" aria-label="幫誰付" autocomplete="off" hidden></div>
+     <div class="forwho"><label><input type="checkbox" id="n-other">代墊</label><input id="n-who" maxlength="12" placeholder="幫誰" aria-label="幫誰付" autocomplete="off" hidden></div>
      <div class="chips" id="n-whos" hidden></div>
     </form>
-    <div class="more"><p class="hint" id="hint" aria-live="polite"></p><button type="button" class="ghost" id="n-more">加店名或日期</button></div>
+    <div class="more"><p class="hint" id="hint" aria-live="polite"></p><button type="button" class="ghost" id="n-more">店名・日期</button></div>
    </div>
-   <div><div class="head"><h2>今天的花費</h2><span class="num" id="today-sum"></span></div><div id="today-list"></div></div>
+   <div><div class="head"><h2>今天</h2><span class="num" id="today-sum"></span></div><div id="today-list"></div></div>
   </div>
  </div>
 </section>
@@ -309,7 +317,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
  <div class="pad body">
   <div id="owed"></div>
   <div id="pairs"></div>
-  <div class="find"><input id="q" type="search" aria-label="搜尋" placeholder="搜尋以前的花費"><div class="sel"><select id="q-cat" aria-label="分類"></select></div></div>
+  <div class="find"><input id="q" type="search" aria-label="搜尋" placeholder="搜尋"><div class="sel"><select id="q-cat" aria-label="分類"></select></div></div>
   <div id="days"></div>
  </div>
 </section>
@@ -323,39 +331,31 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
   <p id="p-bud" style="font-weight:600"></p>
  </div></div>
  <div class="pad body"><div class="cols">
-  <div><div class="head"><h2>每天花多少</h2></div><div id="chart"></div><div id="notes" style="margin-top:22px"></div><div id="save" style="margin-top:26px"></div></div>
-  <div><div class="head"><h2>花在哪些分類</h2></div><div id="cats"></div><div id="avg" style="margin-top:26px"></div></div>
+  <div><div class="head"><h2>每天</h2></div><div id="chart"></div><div id="notes" style="margin-top:22px"></div><div id="save" style="margin-top:26px"></div></div>
+  <div><div class="head"><h2>分類</h2></div><div id="cats"></div><div id="avg" style="margin-top:26px"></div></div>
  </div></div>
 </section>
 
 <section id="v-import" hidden>
- <div class="top"><div class="pad"><h1>掃描發票</h1><p class="mute" style="font-size:16px;margin-top:8px">掃電子發票上的 QR Code，金額、日期和品項會自動帶入。</p></div></div>
+ <div class="top"><div class="pad"><h1>掃描發票</h1><p class="mute" style="font-size:16px;margin-top:8px">對準發票上的兩個 QR Code</p></div></div>
  <div class="pad body">
-  <div class="cols" id="im-start">
-   <div>
-    <div id="cam" hidden><video id="cam-v" playsinline muted autoplay></video><button type="button" class="ghost" id="cam-stop">停止掃描</button></div>
+  <div id="im-start">
+    <div id="cam" hidden><video id="cam-v" playsinline muted autoplay></video><button type="button" class="ghost" id="cam-stop">停止</button></div>
     <button type="button" class="solid" id="cam-go">開始掃描</button>
-    <label class="drop" style="margin-top:10px"><input id="shot" type="file" accept="image/*" aria-label="拍照或選發票照片"><span style="font-size:17px">拍照或選照片</span><span class="mute">鏡頭掃不到時用這個</span></label>
+    <label class="drop" style="margin-top:10px"><input id="shot" type="file" accept="image/*" aria-label="拍照或選發票照片"><span style="font-size:17px">拍照或選照片</span></label>
     <p id="scan-say" role="status"></p>
-    <details id="csv"><summary>從財政部的 CSV 檔匯入</summary>
-    <p class="mute" style="margin:4px 0 12px">手機條碼載具的雲端發票沒有紙本可掃，用這裡一次匯入。</p>
-    <label class="drop" id="drop"><input id="file" type="file" multiple accept=".csv,.txt,text/csv,text/plain,application/vnd.ms-excel,text/comma-separated-values" aria-label="選擇雲端發票 CSV 檔"><span style="font-size:19px">選擇 CSV 檔</span><span class="mute">可以一次選好幾個月</span></label>
+    <details id="csv"><summary>匯入 CSV</summary>
+    <p class="mute" style="margin:4px 0 12px">手機載具的雲端發票</p>
+    <label class="drop" id="drop"><input id="file" type="file" multiple accept=".csv,.txt,text/csv,text/plain,application/vnd.ms-excel,text/comma-separated-values" aria-label="選擇雲端發票 CSV 檔"><span style="font-size:19px">選擇 CSV 檔</span></label>
     <p id="im-err" class="warn" role="alert" style="margin-top:12px"></p>
-    <details style="margin-top:14px"><summary style="min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer">或是直接貼上檔案內容</summary>
+    <details style="margin-top:14px"><summary style="min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer">貼上內容</summary>
      <textarea id="paste" aria-label="貼上發票內容"></textarea><button class="ghost" id="paste-go" style="margin-top:8px">讀取</button></details>
-    <h2 style="font-size:18px;margin-top:16px">怎麼拿到檔案</h2>
+    <details><summary>怎麼拿到檔案</summary>
     <ol class="steps">
-     <li>到<a href="https://www.einvoice.nat.gov.tw/" target="_blank" rel="noopener">財政部電子發票整合服務平台</a>用手機條碼登入，完成信箱驗證並開啟「消費發票彙整通知」。</li>
-     <li>收到財政部的彙整信後，在 iPhone 點開 CSV 附件，選「儲存到檔案」。</li>
-     <li>回到這一頁選那個檔案。同一張發票掃過或匯入過都只會記一筆。</li>
-    </ol></details>
-   </div>
-   <div><h2>掃得到、掃不到</h2>
-    <ul class="notes">
-     <li>印著兩個方形 QR Code 的電子發票可以掃。左邊那個一定要拍到。</li>
-     <li>收銀機的傳統發票和沒開發票的店掃不到，到「今天」手動記。</li>
-     <li>QR Code 裡沒有店名。第一次要自己填，之後掃到同一家會自動帶出。</li>
-    </ul></div>
+     <li>登入<a href="https://www.einvoice.nat.gov.tw/" target="_blank" rel="noopener">財政部電子發票平台</a>，開啟「消費發票彙整通知」</li>
+     <li>收到信後，把 CSV「儲存到檔案」</li>
+     <li>回來選那個檔案</li>
+    </ol></details></details>
   </div>
   <div id="im-prev" hidden></div>
  </div>
@@ -375,53 +375,68 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
  <div class="db" id="sh-body">
   <div class="seg" id="f-kind"><button type="button" data-kind="out" aria-pressed="true">花費</button><button type="button" data-kind="in" aria-pressed="false">收入</button></div>
   <div><label class="money"><span>NT$</span><input id="f-amt" inputmode="decimal" autocomplete="off" aria-label="金額" placeholder="0"></label><p id="f-sum" class="mute" aria-live="polite" style="margin-top:6px;font-weight:600" hidden></p><div class="ops" data-ops="f-amt" style="margin-top:10px"></div></div>
-  <div id="w-other"><label class="chk"><span>這筆是幫別人付的</span><input type="checkbox" id="f-other-on"></label>
-   <div id="other-more" hidden><div class="two" style="margin-top:6px"><div><label class="lab" for="f-who">幫誰</label><input id="f-who" maxlength="12" placeholder="可以不填" autocomplete="off"></div><div><label class="lab" for="f-other">幫他付多少</label><input id="f-other" inputmode="numeric" placeholder="全部" autocomplete="off"></div></div>
-    <div class="chips" id="f-whos"></div><label class="chk" style="margin-top:8px"><span>已經還我了</span><input type="checkbox" id="f-got"></label></div></div>
-  <div><label class="lab" for="f-note" id="l-note">買了什麼</label><input id="f-note" autocomplete="off" placeholder="例如 便當、衛生紙"></div>
+  <div id="w-other"><label class="chk"><span>代墊</span><input type="checkbox" id="f-other-on"></label>
+   <div id="other-more" hidden><div class="two" style="margin-top:6px"><div><label class="lab" for="f-who">幫誰</label><input id="f-who" maxlength="12" autocomplete="off"></div><div><label class="lab" for="f-other">代墊多少</label><input id="f-other" inputmode="numeric" placeholder="全部" autocomplete="off"></div></div>
+    <div class="chips" id="f-whos"></div><label class="chk" style="margin-top:8px"><span>已還我</span><input type="checkbox" id="f-got"></label></div></div>
+  <button type="button" class="ghost" id="f-split">跟大家分帳</button>
+  <div><label class="lab" for="f-note" id="l-note">買了什麼</label><input id="f-note" autocomplete="off" placeholder="便當"></div>
   <fieldset><legend>分類</legend><div class="grid" id="f-cats"></div>
-   <div class="inline" id="newcat" hidden style="margin-top:8px"><input id="f-newcat" maxlength="6" placeholder="分類名稱，例如 寵物" aria-label="新分類名稱"><button type="button" class="solid" id="newcat-go">加入</button></div></fieldset>
-  <div id="w-place"><label class="lab" for="f-place">花在哪裡</label><input id="f-place" autocomplete="off" placeholder="店名或地點"><div class="chips" id="f-places"></div></div>
+   <div class="inline" id="newcat" hidden style="margin-top:8px"><input id="f-newcat" maxlength="6" placeholder="分類名稱" aria-label="新分類名稱"><button type="button" class="solid" id="newcat-go">加入</button></div></fieldset>
+  <div id="w-place"><label class="lab" for="f-place">店名</label><input id="f-place" autocomplete="off"><div class="chips" id="f-places"></div></div>
   <div id="w-date"><label class="lab" for="f-date">日期</label><div class="inline"><input id="f-date" type="date"><button type="button" class="ghost" id="f-yest">昨天</button></div></div>
-  <div id="w-day" hidden><label class="lab" for="f-day">每月幾號</label><div class="sel"><select id="f-day"><option value="1">1 號</option><option value="2">2 號</option><option value="3">3 號</option><option value="4">4 號</option><option value="5">5 號</option><option value="6">6 號</option><option value="7">7 號</option><option value="8">8 號</option><option value="9">9 號</option><option value="10">10 號</option><option value="11">11 號</option><option value="12">12 號</option><option value="13">13 號</option><option value="14">14 號</option><option value="15">15 號</option><option value="16">16 號</option><option value="17">17 號</option><option value="18">18 號</option><option value="19">19 號</option><option value="20">20 號</option><option value="21">21 號</option><option value="22">22 號</option><option value="23">23 號</option><option value="24">24 號</option><option value="25">25 號</option><option value="26">26 號</option><option value="27">27 號</option><option value="28">28 號</option><option value="29">29 號</option><option value="30">30 號</option><option value="31">31 號</option></select></div><p class="mute" style="margin-top:6px">那個月沒有這一天的話，會記在月底。改金額只影響之後的紀錄。</p></div>
-  <label class="chk" id="w-fix"><span>每個月這天自動記</span><input type="checkbox" id="f-fix"></label>
-  <label class="chk" id="w-fav"><span>放到常買，之後按一下就記好</span><input type="checkbox" id="f-fav"></label>
+  <div id="w-day" hidden><label class="lab" for="f-day">每月幾號</label><div class="sel"><select id="f-day"><option value="1">1 號</option><option value="2">2 號</option><option value="3">3 號</option><option value="4">4 號</option><option value="5">5 號</option><option value="6">6 號</option><option value="7">7 號</option><option value="8">8 號</option><option value="9">9 號</option><option value="10">10 號</option><option value="11">11 號</option><option value="12">12 號</option><option value="13">13 號</option><option value="14">14 號</option><option value="15">15 號</option><option value="16">16 號</option><option value="17">17 號</option><option value="18">18 號</option><option value="19">19 號</option><option value="20">20 號</option><option value="21">21 號</option><option value="22">22 號</option><option value="23">23 號</option><option value="24">24 號</option><option value="25">25 號</option><option value="26">26 號</option><option value="27">27 號</option><option value="28">28 號</option><option value="29">29 號</option><option value="30">30 號</option><option value="31">31 號</option></select></div><p class="mute" style="margin-top:6px">沒有這天就記月底</p></div>
+  <label class="chk" id="w-fix"><span>每月自動記</span><input type="checkbox" id="f-fix"></label>
+  <label class="chk" id="w-fav"><span>加到常買</span><input type="checkbox" id="f-fav"></label>
   <div class="items" id="f-inv" hidden></div>
  </div>
- <div class="df"><button type="button" class="ghost warn" id="f-del" hidden>刪除</button><button type="button" class="ghost" id="f-zero" hidden>這餐沒花錢</button><button class="solid" id="f-save" value="save">記下來</button></div>
+ <div class="df"><button type="button" class="ghost warn" id="f-del" hidden>刪除</button><button type="button" class="ghost" id="f-zero" hidden>沒花錢</button><button class="solid" id="f-save" value="save">記下</button></div>
+</form></dialog>
+
+<dialog id="splitd" aria-labelledby="sp-title"><form id="sp-form" style="display:contents" novalidate>
+ <div class="dh"><h2 id="sp-title">聚餐分帳</h2><button type="button" data-close>取消</button></div>
+ <div class="db" id="sp-body">
+  <div><span class="lab">誰一起</span><div class="chips" id="sp-who" style="margin:0 0 8px"></div>
+   <div class="inline"><input id="sp-name" maxlength="12" placeholder="新增名字" aria-label="新增名字" autocomplete="off"><button type="button" class="ghost" id="sp-add">加入</button></div></div>
+  <div><span class="lab">品項</span><div id="sp-lines"></div><button type="button" class="ghost" id="sp-more" style="margin-top:12px">＋ 品項</button></div>
+  <div><label class="lab" for="sp-total">總金額</label><div class="inline"><input id="sp-total" inputmode="decimal" autocomplete="off"><button type="button" class="ghost" id="sp-fee">＋10%</button></div></div>
+  <div><label class="lab" for="sp-place">店名</label><input id="sp-place" autocomplete="off"></div>
+  <div class="two"><div><label class="lab" for="sp-date">日期</label><input id="sp-date" type="date"></div><div><label class="lab" for="sp-cat">分類</label><div class="sel"><select id="sp-cat"></select></div></div></div>
+  <ul id="sp-out" aria-live="polite"></ul>
+ </div>
+ <div class="df"><button type="button" class="ghost warn" id="sp-del" hidden>刪除</button><button type="button" class="ghost" id="sp-copy">複製</button><button class="solid" id="sp-save">記下</button></div>
 </form></dialog>
 
 <dialog id="setd" aria-labelledby="st-title">
  <div class="dh"><h2 id="st-title">設定</h2><button type="button" data-close>完成</button></div>
  <div class="db" id="st-body">
-  <div id="st-bud"><h2 style="font-size:17px">每月預算</h2><label class="lim">每個月最多花<input id="st-total" inputmode="numeric" placeholder="還沒設定"></label>
-   <details id="st-more"><summary>各分類上限（選填）</summary><div id="st-by"></div></details></div>
-  <div class="set"><h2>每月固定</h2><div id="st-fixed"></div><button class="ghost" data-newfixed style="margin-top:8px">＋ 新增每月固定</button></div>
-  <div class="set"><h2>常買的</h2><div id="st-favs"></div></div>
-  <div class="set"><h2>常用人</h2><p class="mute">幫別人付時，點名字就帶入。</p><div id="st-people" style="margin-top:6px"></div><div class="inline" style="margin-top:8px"><input id="st-who" maxlength="12" placeholder="新增名字" aria-label="新增常用人"><button type="button" class="ghost" id="st-who-go">加入</button></div></div>
-  <div class="set"><h2>同步</h2><p id="st-sync"></p><div class="inline" style="flex-wrap:wrap;margin-top:8px"><button class="solid" id="st-link">連接 GitHub</button><button class="ghost" id="st-now" hidden>現在同步</button><button class="ghost warn" id="st-out" hidden>在這台裝置登出</button></div></div>
+  <div id="st-bud"><h2 style="font-size:17px">每月預算</h2><label class="lim">每月上限<input id="st-total" inputmode="numeric" placeholder="未設定"></label>
+   <details id="st-more"><summary>分類上限</summary><div id="st-by"></div></details></div>
+  <div class="set"><h2>每月固定</h2><div id="st-fixed"></div><button class="ghost" data-newfixed style="margin-top:8px">＋ 新增</button></div>
+  <div class="set"><h2>常買</h2><div id="st-favs"></div></div>
+  <div class="set"><h2>常用人</h2><div id="st-people" style="margin-top:6px"></div><div class="inline" style="margin-top:8px"><input id="st-who" maxlength="12" placeholder="新增名字" aria-label="新增常用人"><button type="button" class="ghost" id="st-who-go">加入</button></div></div>
+  <div class="set"><h2>同步</h2><p id="st-sync"></p><div class="inline" style="flex-wrap:wrap;margin-top:8px"><button class="solid" id="st-link">連接 GitHub</button><button class="ghost" id="st-now" hidden>現在同步</button><button class="ghost warn" id="st-out" hidden>登出</button></div></div>
   <div class="set"><h2>三餐提醒</h2><div id="st-rems"></div><p id="st-rem" class="mute" style="margin-top:8px"></p></div>
-  <div class="set"><h2>放到 iPhone 主畫面</h2><p>用 Safari 打開這一頁，點「分享」，再點「加入主畫面」，之後就像 App 一樣打開，沒有網路也能記。主畫面的和 Safari 裡的要各連接一次 GitHub。</p></div>
+  <div class="set"><h2>放到 iPhone 主畫面</h2><p>Safari「分享」→「加入主畫面」</p></div>
   <div class="set"><h2>自訂分類</h2><div id="st-cats"></div></div>
-  <div class="set"><h2>匯出</h2><p>把全部紀錄存成 CSV，可以用 Excel 或 Numbers 打開。</p><button class="ghost" id="export" style="margin-top:8px">下載 CSV</button></div>
+  <div class="set"><h2>匯出</h2><button class="ghost" id="export" style="margin-top:8px">下載 CSV</button></div>
  </div>
 </dialog>
 
 <dialog id="link" aria-labelledby="ln-title"><form id="ln-form" style="display:contents">
  <div class="dh"><h2 id="ln-title">連接 GitHub</h2><button type="button" data-close>取消</button></div>
  <div class="db" id="ln-body">
-  <p>紀錄會存在你自己的私人儲存庫 <b data-repo></b>。每台裝置做一把金鑰，貼一次就好。</p>
-  <p class="items" id="ln-ios" hidden><b>先放到主畫面再連接</b><br>點 Safari 的「分享」，再點「加入主畫面」，然後從主畫面打開記帳機器人來做這一步，不然要連接兩次。</p>
+  <p>紀錄存到 <b data-repo></b>，每台裝置貼一次金鑰。</p>
+  <p class="items" id="ln-ios" hidden><b>先加到主畫面</b><br>從主畫面打開再連接，才不用連兩次。</p>
   <ol class="steps" style="margin-top:0">
-   <li><a id="ln-new" target="_blank" rel="noopener">打開 GitHub 做金鑰的頁面</a>。名稱、期限和權限都先填好了。頁面如果被瀏覽器翻成中文，用字可能和下面差一點。</li>
-   <li>找到 <b>Repository access</b>（儲存庫存取），選 <b>Only select repositories</b>（只選特定的），再選 <b data-repo></b>。</li>
-   <li>看一下 <b>Permissions</b>（權限）裡的 <b>Contents</b>（內容）是不是 <b>Read and write</b>（讀取和寫入），不是的話改成這個。</li>
-   <li>按最下面的 <b>Generate token</b>（產生權杖），再按一次確認，然後複製 github_pat_ 開頭的那一串。它只會出現這一次。</li>
-   <li>回到這裡貼上。</li>
+   <li><a id="ln-new" target="_blank" rel="noopener">打開做金鑰的頁面</a></li>
+   <li><b>Repository access</b>（儲存庫存取）選 <b>Only select repositories</b>（只選特定的）→ <b data-repo></b></li>
+   <li><b>Contents</b>（內容）選 <b>Read and write</b>（讀取和寫入）</li>
+   <li>按 <b>Generate token</b>（產生權杖），複製 github_pat_ 那串</li>
+   <li>貼到下面</li>
   </ol>
   <div><label class="lab" for="ln-key">金鑰</label><input id="ln-key" autocomplete="off" autocapitalize="off" autocorrect="off" style="-webkit-text-security:disc" spellcheck="false" placeholder="github_pat_…" required>
    <p id="ln-err" class="warn" role="alert" style="margin-top:8px"></p>
-   <p class="mute" style="margin-top:8px">金鑰只留在這台裝置，不要傳給別人，也不要貼到對話裡。</p></div>
+   <p class="mute" style="margin-top:8px">金鑰別傳給別人，也別貼到對話裡</p></div>
  </div>
  <div class="df"><button class="solid" id="ln-go">連接</button></div>
 </form></dialog>

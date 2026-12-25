@@ -16,10 +16,10 @@ const until = async (f, what, ms = 12000) => { const t = Date.now(); for (;;) { 
   const a = await dev({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, 'A'), step = s => console.log('ok', s);
 
   await say(a, '蛋餅', 45); await say(a, '便當', 100); await a.screenshot({ path: out + '/s1-local.png' });
-  A.match(await a.T('#alert-today'), /只存在這台裝置/); A.equal(G.log.length, 0);
+  A.match(await a.T('#alert-today'), /只在這台裝置/); A.equal(G.log.length, 0);
   await a.click('#alert-today [data-link]'); await a.screenshot({ path: out + '/s2-link.png' });
   A.match(await a.getAttribute('#ln-new', 'href'), /^https:\/\/github\.com\/settings\/personal-access-tokens\/new\?name=jizhang-pc-\d{4}-\d{4}&.*target_name=localhost&expires_in=366&contents=write$/);
-  for (const [k, re] of [['ghp_abc', /github_pat_ 開頭/], [K('BAD'), /不認得/], [K('NONE'), /看不到 MMM1-data/], [K('WIDE'), /其他私人儲存庫/], [K('RO'), /只能看、不能存/]]) { await link(a, k); A.match(await a.T('#ln-err'), re); A.equal(await a.evaluate(() => localStorage.getItem('jz:key')), null); }
+  for (const [k, re] of [['ghp_abc', /github_pat_ 開頭/], [K('BAD'), /無效/], [K('NONE'), /看不到 MMM1-data/], [K('WIDE'), /其他私人儲存庫/], [K('RO'), /不能存檔/]]) { await link(a, k); A.match(await a.T('#ln-err'), re); A.equal(await a.evaluate(() => localStorage.getItem('jz:key')), null); }
   G.private = false; await link(a, K('A')); A.match(await a.T('#ln-err'), /公開/); await a.screenshot({ path: out + '/s3-linkerr.png' }); G.private = true; A.deepEqual(Object.keys(G.files), []); step('壞金鑰都擋下來，倉庫沒有被動到');
   await link(a, K('A')); await until(() => G.live().length === 2, '兩筆上傳'); A.equal(await names(), '便當,蛋餅'); A.match(await a.T('#toast-t'), /連接好了/); A.ok(G.files['README.md']); await until(async () => !(await a.T('#alert-today')), '提示消失'); step('空倉庫第一次連接，之前記的都上去了');
 
@@ -27,7 +27,7 @@ const until = async (f, what, ms = 12000) => { const t = Date.now(); for (;;) { 
   await b.click('#open-set'); A.match(await b.T('#st-sync'), /只存在這台裝置/); await b.click('#st-link'); await link(b, K('B')); await until(async () => (await b.T('#today-list')).includes('蛋餅'), 'B 看到 A 的'); step('第二台連接後看到第一台的紀錄');
   await Promise.all([say(a, '手機咖啡', 60), say(b, '電腦紅茶', 30)]); await until(() => G.live().length === 4, '同時記'); await poke(a); await poke(b); await until(async () => (await a.T('#today-list')).includes('電腦紅茶') && (await b.T('#today-list')).includes('手機咖啡'), '互相看到'); step('兩台同時記，兩筆都在');
 
-  a.c.__offline = true; await say(a, '斷網飯糰', 35); await say(a, '斷網豆漿', 25); await until(async () => (await a.T('#alert-today')).includes('2 筆先存在這台裝置'), '離線提示'); await a.screenshot({ path: out + '/s4-offline.png' }); A.equal(G.live().length, 4);
+  a.c.__offline = true; await say(a, '斷網飯糰', 35); await say(a, '斷網豆漿', 25); await until(async () => (await a.T('#alert-today')).includes('2 筆等網路上傳'), '離線提示'); await a.screenshot({ path: out + '/s4-offline.png' }); A.equal(G.live().length, 4);
   await a.reload(); await until(async () => (await a.T('#today-list')).includes('斷網豆漿'), '重開還在'); await say(b, '電腦麵包', 40); await until(() => G.live().length === 5, 'B 照常'); a.c.__offline = false; await poke(a); await until(() => G.live().length === 7, '補上傳'); A.match(await a.T('#today-list'), /電腦麵包/); step('斷網記的重開還在，連上後補傳，沒有蓋掉別台的');
 
   const row = p => p.locator('#today-list .row', { hasText: '便當' }); await row(a).click(); await a.fill('#f-amt', '120'); await a.click('#f-save'); await until(() => G.live().some(([, e]) => e.note === '便當' && e.amt === 120), '改金額'); await poke(b); await until(async () => (await b.T('#today-list')).includes('$120'), 'B 看到改'); await row(b).click(); await b.click('#f-del'); await until(() => G.live().length === 6, '刪除'); await poke(a); await until(async () => !(await a.T('#today-list')).includes('便當'), 'A 看到刪'); step('改和刪都會同步');
@@ -37,7 +37,7 @@ const until = async (f, what, ms = 12000) => { const t = Date.now(); for (;;) { 
 
   delete G.tokens[K('A')]; await say(a, '失效後的', 50); await until(async () => (await a.T('#alert-today')).includes('金鑰失效'), '失效提示'); await a.screenshot({ path: out + '/s5-expired.png' }); G.tokens[K('A2')] = { write: 1 }; await a.click('#alert-today [data-link]'); await link(a, K('A2')); await until(() => G.live().length === 11, '換金鑰後補傳'); step('金鑰失效期間記的，換一把後補傳');
 
-  await b.click('[data-tab=today]'); await b.click('#open-set'); await b.fill('#st-total', '20000'); await b.click('#setd [data-close]'); await until(() => G.files['prefs.json'] && G.json('prefs.json').budget?.total === 20000, '預算上傳'); await poke(a); await until(async () => (await a.T('#budget')).includes('還能花'), 'A 看到預算'); A.deepEqual(G.json('prefs.json').cats, []); step('預算同步');
+  await b.click('[data-tab=today]'); await b.click('#open-set'); await b.fill('#st-total', '20000'); await b.click('#setd [data-close]'); await until(() => G.files['prefs.json'] && G.json('prefs.json').budget?.total === 20000, '預算上傳'); await poke(a); await until(async () => (await a.T('#budget')).includes('本月剩'), 'A 看到預算'); A.deepEqual(G.json('prefs.json').cats, []); step('預算同步');
 
   G.private = false; const n0 = G.commits; await a.reload(); await until(async () => (await a.T('#alert-today')).includes('公開'), '公開警告'); await say(a, '不可上傳', 5); await sleep(1500); A.equal(G.commits, n0); G.private = true; await a.click('#alert-today [data-sync]'); await until(() => G.live().length === 12, '改回私人後補傳'); step('倉庫變公開就停止上傳');
   const mp = Object.keys(G.files).find(p => p.startsWith('months/')), good = G.blobs[G.files[mp]]; G.set(mp, good.slice(0, 40)); const n1 = G.commits; await say(a, '壞檔時', 6); await until(async () => (await a.T('#alert-today')).includes('讀不懂'), '壞檔提示'); await sleep(1200); A.equal(G.commits, n1); G.set(mp, good); await a.click('#alert-today [data-sync]'); await until(() => G.live().length === 13, '修好後補傳'); step('檔案壞掉時不會蓋過去');
