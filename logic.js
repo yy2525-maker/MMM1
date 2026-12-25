@@ -88,10 +88,12 @@ const L = (() => {
     const r = Math.round(+sum.reduce((a, b) => a + b, 0).toFixed(6)); return Number.isFinite(r) ? r : NaN;
   }
   const isCalc = t => /\d[+\-×÷]/.test(t);
+  // 記在那一筆旁邊的算式（欄位 eq）。跟金額對不起來就當作沒有，免得備註說的和金額不一樣
+  const calcNote = (t, amt) => { const v = tidy(t || '').replace(/[+\-×÷.]+$/, ''); return isCalc(v) && calc(v) === amt ? v : ''; };
   function parseQuick(text, ctx) {
     const { now = new Date(), places = [], cats = CATS } = ctx || {};
     const today = ymd(now);
-    let s = ' ' + half(text).trim() + ' ', d = today, cat = '', place = '', amt = null;
+    let s = ' ' + half(text).trim() + ' ', d = today, cat = '', place = '', amt = null, eqs = [];
     const drop = (i, n) => { s = s.slice(0, i) + ' ' + s.slice(i + n); };
     const cut = (re, f) => { const m = s.match(re); if (m) { drop(m.index, m[0].length); f(m); } return !!m; };
     // 店名要先拿走，不然 7-11、85度C 會被當成金額
@@ -99,7 +101,7 @@ const L = (() => {
     if (known) { place = known; drop(s.toLowerCase().indexOf(half(known).toLowerCase()), half(known).length); }
     else if (!cut(BRANDS, m => place = m[0].trim())) cut(/(?:在|@)\s*([^\s\d][^\s]*)/, m => place = m[1]);
     // 150+50*2 先算好。只有減號或斜線的不算，可能是日期或門牌
-    s = s.replace(/\d[\d,]*(?:\.\d+)?(?:\s*[-+*/×÷xX]\s*\d[\d,]*(?:\.\d+)?)+/g, m => /[+*×÷xX]/.test(m) && calc(tidy(m)) > 0 ? calc(tidy(m)) : m);
+    s = s.replace(/\d[\d,]*(?:\.\d+)?(?:\s*[-+*/×÷xX]\s*\d[\d,]*(?:\.\d+)?)+/g, m => { const v = tidy(m), n = calc(v); if (!/[+*×÷xX]/.test(m) || !(n > 0)) return m; eqs.push(v); return n; });
     if (!cut(/大前天/, () => d = addDays(today, -3)) && !cut(/前天/, () => d = addDays(today, -2)) && !cut(/昨天|昨日/, () => d = addDays(today, -1)) &&
         !cut(/昨晚/, () => { d = addDays(today, -1); cat = 'dinner'; }) && !cut(/今天|今日|剛剛|剛才/, () => { }))
       cut(/(?:(\d{4})[\/年-])?(\d{1,2})[\/月](\d{1,2})日?(?=\D)/, m => {
@@ -119,7 +121,7 @@ const L = (() => {
     if (!cat && cats.some(c => c.id === 'salary')) cat = /薪資|月薪|領薪/.test(s) ? 'salary' : /年終/.test(s) ? 'bonus' : /股利|股息|配息/.test(s) ? 'gain' : /中獎/.test(s) ? 'income' : '';
     const note = s.replace(/\s+/g, ' ').trim().replace(/^(在|@|我)+\s*/, '').replace(/^(買了?|吃了?|喝了?|花了?)\s*/, '').replace(/\s*(花了?|買|吃|喝|共|總共)$/, '').trim();
     if (!cat) { cat = guess(note + ' ' + place) || 'other'; if (cat === 'food') cat = d === today ? mealAt(now.getHours() + now.getMinutes() / 60) : 'food'; }
-    return { d, cat, place, note, amt: amt > 0 ? amt : null };
+    return { d, cat, place, note, amt: amt > 0 ? amt : null, eq: eqs.find(v => calcNote(v, amt)) || '' };
   }
 
   // ---- 雲端發票檔 ----
@@ -262,7 +264,7 @@ const L = (() => {
     }
     return out.sort((x, y) => y.keep.d.localeCompare(x.keep.d));
   }
-  const merge = (k, x) => ({ ...k, place: k.place || x.place, note: k.note || x.note, inv: k.inv || x.inv || '', items: k.items || x.items || '', ok: [...new Set([...(k.ok || []), ...(x.ok || [])])].filter(i => i !== k.id && i !== x.id) });
+  const merge = (k, x) => ({ ...k, place: k.place || x.place, note: k.note || x.note, inv: k.inv || x.inv || '', items: k.items || x.items || '', eq: k.eq || x.eq || '', ok: [...new Set([...(k.ok || []), ...(x.ok || [])])].filter(i => i !== k.id && i !== x.id) });
 
   // ---- 統計 ----
   function period(kind, off, today) {
@@ -378,6 +380,6 @@ const L = (() => {
   }
   function niceMax(v) { if (v <= 0) return 100; const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 4, 5, 10].map(k => k * p).find(x => x >= v); }
 
-  return { CATS, INCOME, isIncome, MEALS, addMonth, dayIn, fixedId, dueFixed, pendingFixed, firstMonth, nextFixed, budget, favKey, frequent, savings, search, status, reminders, remind, tidy, calc, isCalc, ymd, toDate, addDays, dayDiff, wd, md, readDay, guess, guessInvoice, shopKey, sameShop, parseQuick, decode, parseInvoices, findDupes, merge, period, stats, total, niceMax, mealAt };
+  return { CATS, INCOME, isIncome, MEALS, addMonth, dayIn, fixedId, dueFixed, pendingFixed, firstMonth, nextFixed, budget, favKey, frequent, savings, search, status, reminders, remind, tidy, calc, isCalc, calcNote, ymd, toDate, addDays, dayDiff, wd, md, readDay, guess, guessInvoice, shopKey, sameShop, parseQuick, decode, parseInvoices, findDupes, merge, period, stats, total, niceMax, mealAt };
 })();
 if (typeof module !== 'undefined') module.exports = L;

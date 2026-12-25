@@ -23,7 +23,7 @@
   const dupes = () => dupCache || (dupCache = L.findDupes(spend()));
   const cats = () => [...L.CATS, ...(S.prefs.cats || [])];
   const cat = id => cats().find(c => c.id === id) || L.INCOME.find(c => c.id === id) || { id: 'other', name: '其他' };
-  const body = e => ({ d: e.d, t: e.t || '', amt: e.amt, cat: e.cat, place: e.place || '', note: e.note || '', inv: e.inv || '', items: e.items || '', ok: e.ok || [], b: e.b || '', fx: e.fx || '', c: e.c || Date.now(), x: 0 });
+  const body = e => ({ d: e.d, t: e.t || '', amt: e.amt, cat: e.cat, place: e.place || '', note: e.note || '', inv: e.inv || '', items: e.items || '', eq: L.calcNote(e.eq, e.amt), ok: e.ok || [], b: e.b || '', fx: e.fx || '', c: e.c || Date.now(), x: 0 });
 
   // changes: [{ id, before, after }]，after 為 null 就是刪除。mark 2 = 復原匯入，之後可以再匯入
   async function commit(changes, mark = 1) {
@@ -91,7 +91,8 @@
   const title = e => e.place || e.note || cat(e.cat).name;
   function rowHtml(e, dup, showDay) {
     const c = cat(e.cat), sub = [showDay ? L.md(e.d) : '', e.place || e.note ? c.name : '', e.place && e.note ? e.note : '', e.inv ? '雲端發票' : '', e.fx ? '每月固定' : ''].filter(Boolean).join('・');
-    return `<li><button class="row" data-edit="${esc(e.id)}"><span class="tag ${c.eat ? 'eat' : c.inc ? 'inc' : ''}" aria-hidden="true">${esc(c.name[0])}</span><span><strong>${esc(title(e))}</strong><em>${dup ? '<span class="dup">疑似重複</span>' + (sub ? '・' : '') : ''}${esc(sub)}</em></span><span class="num">${c.inc ? '+' : ''}${nt(e.amt)}</span></button></li>`;
+    const eq = L.calcNote(e.eq, e.amt); // 用加減乘除記的，金額下面留著算式
+    return `<li><button class="row" data-edit="${esc(e.id)}"><span class="tag ${c.eat ? 'eat' : c.inc ? 'inc' : ''}" aria-hidden="true">${esc(c.name[0])}</span><span><strong>${esc(title(e))}</strong><em>${dup ? '<span class="dup">疑似重複</span>' + (sub ? '・' : '') : ''}${esc(sub)}</em></span><span class="num">${c.inc ? '+' : ''}${nt(e.amt)}${eq ? `<small>${eq.replace(/-/g, '−').replace(/[+−×÷]/g, '<wbr>$&')}</small>` : ''}</span></button></li>`;
   }
   const dupIds = () => new Set(dupes().flatMap(p => [p.keep.id, p.drop.id]));
   const newest = (a, b) => (b.t || '').localeCompare(a.t || '') || (b.c || 0) - (a.c || 0);
@@ -177,7 +178,7 @@
   function draft() {
     const text = $('quick').value.trim(), a = plus($('n-amt')), n = a ? L.calc(a) : 0;
     const p = L.parseQuick(`${text} ${n || ''}`, { now: now(), cats: [...cats(), ...L.INCOME], places: names() });
-    if (a) p.amt = n > 0 ? n : null;
+    if (a) { p.amt = n > 0 ? n : null; p.eq = L.calcNote(a, n); }
     p.cat = catPicked ? $('n-cat').value : text ? p.cat : defaultCat();
     return p;
   }
@@ -342,7 +343,7 @@
   function openSheet(e, mode = '', home) {
     S.mode = mode; S.edit = mode === 'edit' || mode === 'fixedit' ? e : null; fromHome = !!home; sheetPicked = !!(S.edit || e.cat);
     S.side = L.isIncome(e) ? 'in' : 'out';
-    $('f-amt').value = e.amt === 0 || e.amt ? e.amt : ''; rSum(); $('f-place').value = e.place || ''; $('f-note').value = e.note || '';
+    $('f-amt').value = L.calcNote(e.eq, e.amt) || (e.amt === 0 || e.amt ? e.amt : ''); rSum(); $('f-place').value = e.place || ''; $('f-note').value = e.note || '';
     $('f-date').value = e.d || today(); $('f-date').max = L.addDays(today(), 366); $('f-day').value = e.day || L.toDate(today()).getDate();
     $('newcat').hidden = true; $('f-newcat').value = ''; $('f-fix').checked = false; $('f-fav').checked = mode === 'edit' && inFavs(e);
     $('f-inv').hidden = !e.inv && !e.fx; $('f-inv').innerHTML = e.inv ? `<b>雲端發票 ${esc(e.inv)}</b><br>${esc(e.items).replace(/\n/g, '<br>')}` : e.fx ? '這筆是每月固定自動記的。這裡只改這一筆，之後的金額到「設定」改。' : '';
@@ -409,7 +410,7 @@
     if (!zero && !(amt > 0) && !(old && old.amt === 0 && amt === 0)) { $('f-amt').focus(); return toast(L.isCalc($('f-amt').value) ? '算出來要大於 0' : '先填金額'); }
     if (isFixed()) return saveFixed(amt);
     const d = $('f-date').value || today(), was = levels(), inc = S.side === 'in';
-    const e = { ...(old || {}), id: old ? old.id : uid(), d, amt, cat: pickedCat(), place: zero || inc ? '' : $('f-place').value.trim(), note: zero ? '沒花錢' : $('f-note').value.trim(), t: old ? old.t : d === today() ? hm() : '', c: old ? old.c : Date.now() };
+    const e = { ...(old || {}), id: old ? old.id : uid(), d, amt, eq: zero ? '' : L.calcNote($('f-amt').value, amt), cat: pickedCat(), place: zero || inc ? '' : $('f-place').value.trim(), note: zero ? '沒花錢' : $('f-note').value.trim(), t: old ? old.t : d === today() ? hm() : '', c: old ? old.c : Date.now() };
     const ch = [{ id: e.id, before: old, after: e }];
     $('f-save').disabled = true; const ok = await commit(ch); $('f-save').disabled = false;
     if (!ok) return;
