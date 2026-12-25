@@ -418,6 +418,15 @@ const L = (() => {
       budget: [...now].filter(([k, v]) => v.level && v.level !== before.get(k)?.level).map(([k, v]) => ({ name: k ? name(k) : '這個月總預算', level: v.level, left: Math.round(v.left) })),
     };
   }
+  // 每月總結用：上個月花多少、哪三類最多、再前一個月花多少（沒有紀錄是 null）。到期但還沒打開網頁記上的每月固定也算
+  function monthly(months, prefs, today) {
+    const m = addMonth(today.slice(0, 7), -1), before = addMonth(m, -1);
+    const list = [...Object.values(months).flatMap(x => Object.entries(x).filter(([, e]) => !e.x).map(([id, e]) => ({ ...e, id }))), ...dueFixed(prefs.fixed, months, today)].filter(e => !isIncome(e));
+    const cur = list.filter(e => e.d.startsWith(m)), prev = list.filter(e => e.d.startsWith(before)), by = {};
+    for (const e of cur) by[e.cat] = (by[e.cat] || 0) + mine(e);
+    const name = id => [...CATS, ...(prefs.cats || [])].find(c => c.id === id)?.name || '其他';
+    return { m, before, any: cur.length > 0, sum: total(cur), prev: prev.length ? total(prev) : null, top: Object.entries(by).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, amt]) => ({ name: name(k), amt })) };
+  }
   // 提醒時間：設定裡有改過的用改過的，沒有就用預設。rem = { lunch: { at: '12:50', on: true } }
   const reminders = prefs => MEALS.map(m => { const r = prefs?.rem?.[m.id] || {}; return { id: m.id, name: m.name, at: /^([01]\d|2[0-3]):[0-5]\d$/.test(r.at) ? r.at : m.at, on: r.on !== false }; });
   const late = at => at < '04:00' ? '3' + at : '1' + at; // 半夜的算前一天，排在最後
@@ -431,6 +440,6 @@ const L = (() => {
   }
   function niceMax(v) { if (v <= 0) return 100; const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 4, 5, 10].map(k => k * p).find(x => x >= v); }
 
-  return { CATS, INCOME, isIncome, mine, shares, ate, debts, parseQr, MEALS, addMonth, dayIn, fixedId, dueFixed, pendingFixed, firstMonth, nextFixed, budget, favKey, frequent, savings, search, status, reminders, remind, tidy, calc, isCalc, calcNote, ymd, toDate, addDays, dayDiff, wd, md, readDay, guess, guessInvoice, shopKey, sameShop, parseQuick, decode, parseInvoices, findDupes, merge, period, stats, total, niceMax, mealAt };
+  return { CATS, INCOME, isIncome, mine, shares, ate, debts, parseQr, MEALS, addMonth, dayIn, fixedId, dueFixed, pendingFixed, firstMonth, nextFixed, budget, favKey, frequent, savings, search, status, monthly, reminders, remind, tidy, calc, isCalc, calcNote, ymd, toDate, addDays, dayDiff, wd, md, readDay, guess, guessInvoice, shopKey, sameShop, parseQuick, decode, parseInvoices, findDupes, merge, period, stats, total, niceMax, mealAt };
 })();
 if (typeof module !== 'undefined') module.exports = L;

@@ -1,6 +1,7 @@
-// 三餐提醒用，由 Claude 的排程執行。這裡沒有任何紀錄：紀錄、提醒時間和排程狀態都在私人儲存庫，用的時候才讀，不留檔。
+// 三餐提醒和每月總結用，由 Claude 的排程執行。這裡沒有任何紀錄：紀錄、提醒時間和排程狀態都在私人儲存庫，用的時候才讀，不留檔。
 //   node remind.js check <breakfast|lunch|dinner|sync>  印出要說的話 message，和要改的排程 changes
 //   node remind.js applied                              排程改好之後執行，把現在的時間記到私人儲存庫的 reminder.json
+//   node remind.js month                                印出上個月的總結 message
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process'), L = require('../logic.js');
 const REPO = process.env.JZ_REPO || 'yy2525-maker/MMM1-data', URL = process.env.JZ_URL || `https://github.com/${REPO}`, SITE = 'https://yy2525-maker.github.io/MMM1/';
 const PLAN = 'reminder.json'; // { breakfast: { trigger_id, at, on }, … }：每個排程的編號和現在套用的時間
@@ -13,10 +14,10 @@ function api(p) { // 讀不到就丟錯，沒有這個檔案回 null
   if (/404|Not Found/.test(r.stdout + r.stderr)) return null;
   throw new Error((r.stderr || r.stdout || String(r.error)).trim().slice(0, 300));
 }
-function load(day) {
+function load(day, yms = [day.slice(0, 7)]) {
   if (!api(`repos/${REPO}`)) throw new Error('看不到儲存庫，可能是權限'); // 沒權限也是 404，不能當成沒有設定
-  const ym = day.slice(0, 7), file = p => api(`repos/${REPO}/contents/${p}`);
-  return { months: { [ym]: file(`months/${ym}.json`)?.e || {} }, prefs: file('prefs.json') || {}, plan: file(PLAN) || {} };
+  const file = p => api(`repos/${REPO}/contents/${p}`);
+  return { months: Object.fromEntries(yms.map(ym => [ym, file(`months/${ym}.json`)?.e || {}])), prefs: file('prefs.json') || {}, plan: file(PLAN) || {} };
 }
 function savePlan(prefs) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jz-')), git = (...a) => { const r = spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', timeout: 60000 }); if (r.status) throw new Error(`git ${a[0]}：${r.stderr.trim().slice(0, 300)}`); return r.stdout; };
@@ -41,7 +42,16 @@ const now = process.env.JZ_NOW ? new Date(process.env.JZ_NOW) : new Date();
 const day = new Date(+now + 4 * 36e5).toISOString().slice(0, 10); // 台北時間減 4 小時：半夜的提醒算前一天
 const clock = new Date(+now + 8 * 36e5 + 6e4).toISOString().slice(11, 16); // 寬限一分鐘，免得排程早幾秒到
 
-if (cmd === 'applied') {
+if (cmd === 'month') {
+  const date = new Date(+now + 8 * 36e5).toISOString().slice(0, 10), m = L.addMonth(date.slice(0, 7), -1), before = L.addMonth(m, -1), label = `${+m.slice(5)} 月`, out = { message: '' };
+  try {
+    const data = load(date, [m, before]), s = L.monthly(data.months, data.prefs, date), diff = s.sum - s.prev;
+    const vs = s.prev === null ? '' : diff ? `（比 ${+before.slice(5)} 月${diff > 0 ? '多' : '少'} ${money(diff)}）` : `（和 ${+before.slice(5)} 月一樣）`;
+    const top = s.top.map(c => `${c.name} ${money(c.amt)}`).join('、');
+    out.message = s.any ? `**${label}總結**\n\n- 花費 ${money(s.sum)}${vs}${top ? `\n- 最多：${top}` : ''}\n\n${SITE}` : `${label}沒有記帳紀錄。${SITE}`;
+  } catch (e) { out.error = e.message; out.message = `${label}總結這次讀不到紀錄，可以到網站的「分析」看：${SITE}`; }
+  console.log(JSON.stringify(out, null, 1));
+} else if (cmd === 'applied') {
   console.log(JSON.stringify({ saved: savePlan(load(day).prefs) }));
 } else if (cmd === 'check' && (id === 'sync' || NAMES[id])) {
   const out = { message: '', changes: [] };
@@ -63,4 +73,4 @@ if (cmd === 'applied') {
     }
   }
   console.log(JSON.stringify(out, null, 1));
-} else { console.error('用法：node remind.js check <breakfast|lunch|dinner|sync>，或 node remind.js applied'); process.exit(1); }
+} else { console.error('用法：node remind.js check <breakfast|lunch|dinner|sync>、applied 或 month'); process.exit(1); }

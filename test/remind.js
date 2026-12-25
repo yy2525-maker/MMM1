@@ -43,4 +43,14 @@ sh('cd w && git checkout -q -B main && git add -A && git -c user.name=t -c user.
 r = run(['applied'], NOON, rem({ lunch: { at: '12:15', on: false } }), { TMPDIR: T + '/tmp' }); A.deepEqual(r.saved.lunch, { trigger_id: 'tl', at: '12:15', on: false });
 A.deepEqual(JSON.parse(sh('git -C data.git show main:reminder.json')), r.saved); A.equal(sh('git -C data.git show main:months/2026-12.json'), rec); A.equal(sh('git -C data.git diff --name-only main~1 main').trim(), 'reminder.json'); A.deepEqual(fs.readdirSync(T + '/tmp'), []);
 run(['applied'], NOON, rem({ lunch: { at: '12:15', on: false } })); A.equal(sh('git -C data.git rev-list --count main').trim(), '2');
+// 每月總結：1 號早上傳上個月。代墊的部分和收入不算，到期還沒記上的每月固定要算
+const NEW = '2027-01-01T02:07:00Z', mon = (ym, ...l) => ({ [`months/${ym}.json`]: { e: Object.fromEntries(l.map((x, i) => [ym + i, x])) } });
+const dec = mon('2026-12', e('lunch', 300), e('dinner', 1000, '2026-12-31'), { ...e('food', 900), other: 600, who: '小明' }, e('salary', 50000), { ...e('shop', 999), x: 1 });
+const nov = mon('2026-11', e('lunch', 2000, '2026-11-03'));
+A.equal(run(['month'], NEW, { ...dec, ...nov }).message, '**12 月總結**\n\n- 花費 NT$1,600（比 11 月少 NT$400）\n- 最多：晚餐 NT$1,000、午餐 NT$300、其他餐飲 NT$300\n\nhttps://yy2525-maker.github.io/MMM1/');
+A.ok(!run(['month'], NEW, dec).message.includes('11 月'));
+A.match(run(['month'], NEW, { ...dec, 'prefs.json': { fixed: [{ id: 'r', amt: 9000, cat: 'home', day: 5, from: '2026-12' }] } }).message, /花費 NT\$10,600\n- 最多：居家帳單 NT\$9,000、/);
+A.match(run(['month'], NEW, {}).message, /^12 月沒有記帳紀錄。/);
+A.match(run(['month'], '2026-12-31T16:30:00Z', dec).message, /12 月總結/); // 台北時間已經 1 號
+r = run(['month'], NEW, { noaccess: 1 }); A.match(r.message, /12 月總結這次讀不到紀錄/); A.ok(r.error);
 fs.rmSync(T, { recursive: true }); console.log('remind ok');
