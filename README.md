@@ -33,5 +33,7 @@
 | `backend.js` | 存資料和同步。要換地方存，只改這個檔案 |
 | `config.js` | 紀錄放在哪個儲存庫（只有名字） |
 | `sw.js` | 讓網頁沒網路也能打開 |
+| `reminder/remind.js` | 三餐提醒，由 Claude 的排程執行。排程狀態在私人儲存庫的 `reminder.json` |
+| `test/` | 測試，用的都是編出來的資料。全部跑一次：`sh test/all.sh` |
 
 改完任何檔案後執行 `node stamp.mjs`，再推上來，已經裝在手機上的才會換成新版。
