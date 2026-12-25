@@ -31,7 +31,7 @@
 | `app.js` | 操作 |
 | `logic.js` | 計算：看懂輸入、讀發票、找重複、統計、預算 |
 | `scan.js`、`vendor/` | 用相機掃發票的 QR Code。`vendor/` 是別人寫的解碼程式（zxing-wasm），授權見 `vendor/LICENSE.txt` |
-| `near.js` | 按「定位」時抓位置，向 [Photon](https://photon.komoot.io)（OpenStreetMap 資料）查附近的店。只傳經緯度 |
+| `near.js` | 按「定位」時抓位置，向 [overpass.private.coffee](https://overpass.private.coffee) 查附近的店（OpenStreetMap 資料），連不上改問 [Photon](https://photon.komoot.io)。只傳經緯度 |
 | `backend.js` | 存資料和同步。要換地方存，只改這個檔案 |
 | `config.js` | 紀錄放在哪個儲存庫（只有名字） |
 | `sw.js` | 讓網頁沒網路也能打開 |

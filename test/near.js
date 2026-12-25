@@ -22,10 +22,13 @@ const until = async (f, what) => { const t = Date.now(); for (;;) { if (await f(
 
 (async () => {
   const br = await chromium.launch({ args: ['--no-sandbox'] });
-  let fail = false;
+  let fail = false, down = false;
+  const OSM = { elements: JSON_.features.map((f, i) => ({ type: i % 2 ? 'way' : 'node', tags: { name: f.properties.name, [f.properties.osm_value === 'clothes' || f.properties.osm_value === 'convenience' ? 'shop' : 'amenity']: f.properties.osm_value }, ...(i % 2 ? { center: { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] } } : { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] }) })) };
   const open = async (o = {}) => {
     const c = await br.newContext({ timezoneId: 'Asia/Taipei', locale: 'zh-TW', deviceScaleFactor: 2, serviceWorkers: 'block', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, permissions: ['geolocation'], geolocation: { latitude: HERE.la, longitude: HERE.lo }, ...o });
-    await c.route('https://photon.komoot.io/**', r => { asked.push(r.request()); return fail ? r.abort() : r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(JSON_) }); });
+    const answer = body => ({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(body) });
+    await c.route('https://overpass.private.coffee/**', r => { asked.push(r.request()); return fail || down ? r.fulfill({ status: 504, headers: { 'access-control-allow-origin': '*' }, body: 'busy' }) : r.fulfill(answer(OSM)); });
+    await c.route('https://photon.komoot.io/**', r => { asked.push(r.request()); return fail ? r.abort() : r.fulfill(answer(JSON_)); });
     const p = await c.newPage(); p.on('pageerror', x => errs.push(x.stack)); p.on('console', m => m.type() === 'error' && !/ERR_|Failed to load/.test(m.text()) && errs.push(m.text())); await p.clock.setFixedTime(new Date('2026-12-25T12:30:00+08:00')); await p.goto('http://localhost:8141/'); return p;
   };
   const p = await open(), ents = () => p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('jz:m:')).flatMap(k => Object.values(JSON.parse(localStorage[k]))).filter(e => !e.x)), prefs = () => p.evaluate(() => JSON.parse(localStorage['jz:prefs'] || '{}'));
@@ -33,7 +36,7 @@ const until = async (f, what) => { const t = Date.now(); for (;;) { if (await f(
   A.equal(asked.length, 0, '沒按定位不會查');
   await p.fill('#quick', '中餐'); await p.fill('#n-amt', '180'); await p.click('#n-near'); await until(async () => (await names('f')).length === 4, '店家');
   A.deepEqual(await names('f'), ['清心福全', '7-ELEVEN 測試門市', '阿川牛肉麵', '<b>怪店</b>']); A.equal(await p.locator('#f-near-list b').count(), 0);
-  const u = new URL(asked[0].url()); A.deepEqual([u.searchParams.get('lat'), u.searchParams.get('lon'), u.searchParams.get('lang')], ['25.0330', '121.5654', 'default']); A.ok(u.searchParams.getAll('osm_tag').includes('shop')); A.ok(!asked[0].headers().referer);
+  A.equal(asked.length, 1, '第一個查得到就不問第二個'); A.equal(asked[0].method(), 'POST'); const q0 = new URLSearchParams(asked[0].postData()).get('data'); A.ok(q0.includes('(around:150,25.0330,121.5654)[name][shop]') && q0.includes('restaurant|fast_food')); A.match(asked[0].headers().referer || '', /^https?:\/\/[^/]+\/$/, '只帶網站位址');
   await p.screenshot({ path: out + '/n1-near.png' });
   await p.click('#f-near-list button >> nth=0'); A.equal(await p.inputValue('#f-place'), '清心福全'); A.equal(await p.locator('#f-cats :checked').getAttribute('value'), 'drink');
   await p.click('#f-near-list button >> nth=2'); A.equal(await p.locator('#f-cats :checked').getAttribute('value'), 'lunch');
@@ -44,7 +47,9 @@ const until = async (f, what) => { const t = Date.now(); for (;;) { if (await f(
   await p.click('#add'); await p.fill('#f-amt', '90'); await p.click('#f-near'); await until(async () => (await names('f')).length === 4, '第二次'); A.equal((await names('f'))[0], '阿川牛肉麵'); await p.fill('#f-place', '巷口阿婆'); await p.click('#f-save'); await until(async () => (await prefs()).geo.length === 2, '手打的也記');
   // 沒定位就不記位置
   await p.click('#add'); await p.fill('#f-amt', '30'); await p.fill('#f-place', '別家'); await p.click('#f-save'); await until(async () => (await ents()).length === 3, '第三筆'); A.equal((await prefs()).geo.length, 2);
-  // 查詢服務壞掉：自己記過的還在
+  // 第一個查詢服務壞掉：改問第二個
+  down = true; const before = asked.length; await p.click('#add'); await p.click('#f-near'); await until(async () => (await names('f')).includes('清心福全'), '備用'); const u = new URL(asked[before + 1].url()); A.deepEqual([u.hostname, u.searchParams.get('lat'), u.searchParams.get('lon'), u.searchParams.get('lang')], ['photon.komoot.io', '25.0330', '121.5654', 'default']); A.ok(u.searchParams.getAll('osm_tag').includes('shop')); await p.click('#sheet [data-close]'); down = false;
+  // 兩個都壞掉：自己記過的還在
   fail = true; await p.click('#add'); await p.click('#f-near'); await until(async () => /查不到/.test(await p.innerText('#f-near-say')), '壞掉'); A.deepEqual(await names('f'), ['巷口阿婆', '阿川牛肉麵']); await p.click('#sheet [data-close]'); fail = false;
   // 分帳裡也能定位
   await p.click('#open-split'); await p.click('#sp-near'); await until(async () => (await names('sp')).length === 5, '分帳店家'); await p.click('#sp-near-list button:has-text("清心福全")'); A.equal(await p.inputValue('#sp-place'), '清心福全'); A.equal(await p.inputValue('#sp-cat'), 'drink');
