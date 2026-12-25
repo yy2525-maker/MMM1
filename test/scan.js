@@ -54,12 +54,12 @@ async function video(br, png) {
   // ---- 幫別人付 ----
   await p.click('[data-tab=today]'); await p.fill('#quick', '火鍋'); await p.fill('#n-amt', '600'); await p.check('#n-other'); await p.fill('#n-who', '小明'); await p.screenshot({ path: out + '/o1-home.png' }); await p.click('#say .solid');
   await until(async () => (await ents(p)).length === 3, '代墊'); e = (await ents(p)).find(x => x.note === '火鍋'); A.deepEqual([e.other, e.who, e.got], [600, '小明', '']); A.ok(!(await p.isChecked('#n-other')));
-  A.equal(await p.innerText('#today-sum'), '$315'); A.match(await p.innerText('#owe-top'), /\$600/); A.match(await p.innerText('#today-list'), /小明未還[\s\S]*我的 \$0/);
+  A.equal(await p.innerText('#today-sum'), '$315'); A.match(await p.innerText('#owe-top'), /\$600/); A.match(await p.innerText('#today-list'), /小明欠你[\s\S]*我的 \$0/);
   // 改成只幫一部分
-  await p.locator('#today-list .row', { hasText: '火鍋' }).click(); A.ok(await p.isChecked('#f-other-on')); A.equal(await p.inputValue('#f-other'), ''); await p.fill('#f-other', '700'); await p.click('#f-save'); A.match(await p.innerText('#toast-t'), /代墊超過總額/); await p.fill('#f-other', '400'); await p.screenshot({ path: out + '/o2-sheet.png' }); await p.click('#f-save');
+  await p.locator('#today-list .row', { hasText: '火鍋' }).click(); A.ok(await p.isChecked('#f-other-on')); A.equal(await p.inputValue('#f-other'), ''); await p.fill('#f-other', '700'); await p.click('#f-save'); A.match(await p.innerText('#toast-t'), /幫人付的超過總額/); await p.fill('#f-other', '400'); await p.screenshot({ path: out + '/o2-sheet.png' }); await p.click('#f-save');
   await until(async () => (await p.innerText('#today-sum')) === '$515', '部分'); A.match(await p.innerText('#owe-top'), /\$400/);
-  await p.click('#owe-top button'); A.match(await p.innerText('#owed'), /別人欠你 \$400（1 人）[\s\S]*小明 欠 \$400[\s\S]*累計 \$400/); A.match(await p.innerText('#m-inc'), /代墊 \$400/); await p.screenshot({ path: out + '/o3-owed.png' });
-  await p.click('[data-got]'); await until(async () => (await ents(p)).find(x => x.note === '火鍋').got === '2026-12-25', '收到'); A.match(await p.innerText('#owed'), /代墊都收回了/); A.match(await p.innerText('#days'), /小明已還/);
+  await p.click('#owe-top button'); A.match(await p.innerText('#owed'), /別人欠你 \$400（1 人）[\s\S]*小明 欠你 \$400[\s\S]*累計 \$400/); A.match(await p.innerText('#m-inc'), /我幫人付 \$400/); await p.screenshot({ path: out + '/o3-owed.png' });
+  await p.click('[data-got]'); await until(async () => (await ents(p)).find(x => x.note === '火鍋').got === '2026-12-25', '收到'); A.match(await p.innerText('#owed'), /別人都還你了/); A.match(await p.innerText('#days'), /小明已還你/);
   await p.click('#toast-b'); await until(async () => /\$400/.test(await p.innerText('#owed')), '復原');
   // ---- 常用人和按人統整 ----
   await p.click('[data-tab=today]');
@@ -67,19 +67,19 @@ async function video(br, png) {
   await p.check('#n-other'); A.deepEqual(await p.locator('#n-whos button').allInnerTexts(), ['小明']); await p.uncheck('#n-other'); A.ok(!(await p.locator('#n-whos').isVisible()));
   await pay('珍奶', '60', null); await pay('雞排', '90', '阿華'); A.equal((await ents(p)).find(x => x.note === '珍奶').who, '小明');
   await p.check('#n-other'); A.deepEqual(await p.locator('#n-whos button').allInnerTexts(), ['小明', '阿華']); await p.screenshot({ path: out + '/o4-chips.png' }); await p.uncheck('#n-other');
-  await p.click('#owe-top button'); let t = await p.innerText('#owed'); A.match(t, /\$550（2 人）[\s\S]*小明 欠 \$460[\s\S]*阿華 欠 \$90/);
+  await p.click('#owe-top button'); let t = await p.innerText('#owed'); A.match(t, /\$550（2 人）[\s\S]*小明 欠你 \$460[\s\S]*阿華 欠你 \$90/);
   const xm = p.locator('#owed details.who[data-name="小明"]'); if (!await xm.evaluate(x => x.open)) await xm.locator('summary').click(); A.match(await p.innerText('#owed'), /全部收到/); A.match(await p.innerText('#owed'), /累計 \$460/); await p.screenshot({ path: out + '/o5-people.png' });
   await p.click('[data-gotall="小明"]'); await until(async () => (await ents(p)).filter(x => x.who === '小明' && x.got).length === 2, '小明收清'); t = await p.innerText('#owed'); A.match(t, /\$90（1 人）/); A.match(t, /小明\s*已還清・累計 \$460/); A.match(await p.innerText('#toast-t'), /收到 小明還的 \$460/);
   await p.click('#toast-b'); await until(async () => /\$550/.test(await p.innerText('#owed')), '復原'); A.ok(await p.locator('#owed details.who[data-name="小明"]').evaluate(x => x.open), '展開的還是展開');
   // 設定：新增、移除常用人
-  await p.click('[data-tab=today]'); await p.click('#open-set'); A.match(await p.innerText('#st-people'), /小明\s*還欠 \$460[\s\S]*阿華/);
+  await p.click('[data-tab=today]'); await p.click('#open-set'); A.match(await p.innerText('#st-people'), /小明\s*欠你 \$460[\s\S]*阿華/);
   await p.fill('#st-who', '媽媽'); await p.click('#st-who-go'); await p.click('[data-unperson="阿華"]'); await p.locator('#st-people').scrollIntoViewIfNeeded(); await p.screenshot({ path: out + '/o6-set.png' });
   A.deepEqual(await p.evaluate(() => JSON.parse(localStorage['jz:prefs']).people), ['小明', '媽媽']); await p.click('#setd [data-close]');
   await pay('滷味', '50', '阿美'); A.deepEqual(await p.evaluate(() => JSON.parse(localStorage['jz:prefs']).people), ['小明', '媽媽', '阿美']);
   A.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   for (const n of ['珍奶', '雞排', '滷味']) { await p.locator('#today-list .row', { has: p.locator('strong', { hasText: new RegExp('^' + n + '$') }) }).click(); await p.click('#f-del'); await until(async () => !(await ents(p)).some(x => x.note === n), '刪' + n); }
   // 分析和匯出
-  await p.click('[data-tab=stats]'); A.match(await p.innerText('#notes'), /代墊 \$400（不算在總額）/); A.equal(await p.innerText('#p-sum'), '$515');
+  await p.click('[data-tab=stats]'); A.match(await p.innerText('#notes'), /我幫人付 \$400（不算在總額）/); A.equal(await p.innerText('#p-sum'), '$515');
   await p.click('[data-tab=today]'); await p.click('#open-set'); const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#export')]); const csv = fs.readFileSync(await dl.path(), 'utf8'); A.match(csv, /"幫別人付","幫誰","收回日期"/); A.match(csv, /"400","小明",""/);
   await br.close();
 

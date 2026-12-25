@@ -47,9 +47,9 @@ const until = async (f, what) => { const t = Date.now(); for (;;) { if (await f(
   A.equal(await p.evaluate(() => navigator.clipboard.readText()), '海底撈 12/25 共 $990\n我 $220（鍋底）\n小明 $550（鍋底、啤酒）\n阿華 $220（鍋底）');
   await p.click('#sp-save'); await until(async () => !(await isOpen('#splitd')), '存好');
   let [e] = await ents(p); A.deepEqual([e.amt, e.other, e.who, e.got, e.place, e.note, e.cat], [990, 770, '小明、阿華', '', '海底撈', '鍋底、啤酒', 'dinner']);
-  A.equal(await p.innerText('#today-sum'), '$220'); A.match(await p.innerText('#owe-top'), /\$770/); A.match(await p.innerText('#today-list'), /分帳・2 人未還[\s\S]*我的 \$220/);
+  A.equal(await p.innerText('#today-sum'), '$220'); A.match(await p.innerText('#owe-top'), /\$770/); A.match(await p.innerText('#today-list'), /分帳・2 人欠你[\s\S]*我的 \$220/);
   // 按人收錢
-  await p.click('#owe-top button'); A.match(await p.innerText('#owed'), /\$770（2 人）[\s\S]*小明 欠 \$550[\s\S]*阿華 欠 \$220/);
+  await p.click('#owe-top button'); A.match(await p.innerText('#owed'), /\$770（2 人）[\s\S]*小明 欠你 \$550[\s\S]*阿華 欠你 \$220/);
   await p.locator('#owed details.who[data-name="小明"] > summary').click(); A.match(await p.innerText('#owed'), /\$550\s*12\/25・海底撈・鍋底、啤酒/); await p.screenshot({ path: out + '/g3-owed.png' });
   await p.click('[data-got][data-p="小明"]'); await until(async () => /\$220（1 人）/.test(await p.innerText('#owed')), '小明還了');
   [e] = await ents(p); A.deepEqual([e.split.got, e.got, e.other], [{ 小明: '2026-12-25' }, '', 770]);

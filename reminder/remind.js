@@ -71,7 +71,7 @@ if (cmd === 'month') {
     if (r?.at && late(clock) >= late(r.at)) { // 時間改到今天晚一點的話先不說，排程改好後會再叫一次
       const say = [];
       if (r.missing.length) say.push(`${r.missing.join('、')}還沒記。`);
-      if (r.owed.length) say.push(`${r.owed.slice(0, 5).map(p => `${p.who || '有人'} ${money(p.amt)}（${p.days} 天）`).join('、')}${r.owed.length > 5 ? ` 等 ${r.owed.length} 人` : ''}還沒還。`);
+      if (r.owed.length) say.push(`${r.owed.slice(0, 5).map(p => `${p.who || '有人'}欠你 ${money(p.amt)}（${p.days} 天）`).join('、')}${r.owed.length > 5 ? ` 等 ${r.owed.length} 人` : ''}。`);
       for (const b of r.budget) say.push(b.level === 'over' ? `${b.name}已經超過 ${money(b.left)}。` : `${b.name}快到上限，還剩 ${money(b.left)}。`);
       if (say.length) out.message = `每天 ${r.at} 提醒：${say.join('')}${SITE}`;
     }

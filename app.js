@@ -103,7 +103,7 @@
   const title = e => e.place || e.note || cat(e.cat).name;
   function rowHtml(e, dup, showDay) {
     const c = cat(e.cat), sub = [showDay ? L.md(e.d) : '', e.place || e.note ? c.name : '', e.place && e.note ? e.note : '', e.inv ? '發票' : '', e.fx ? '每月固定' : ''].filter(Boolean).join('・');
-    const owe = e.other > 0 ? `<span class="${e.got ? '' : 'owe'}">${e.split ? `分帳・${e.got ? '已收齊' : `${L.debts(e).filter(x => !x.got).length} 人未還`}` : `${esc(e.who || '代墊')}${e.got ? '已還' : '未還'}`}</span>` : '';
+    const owe = e.other > 0 ? `<span class="${e.got ? '' : 'owe'}">${e.split ? `分帳・${e.got ? '已收齊' : `${L.debts(e).filter(x => !x.got).length} 人欠你`}` : `${esc(e.who || '別人')}${e.got ? '已還你' : '欠你'}`}</span>` : '';
     const eq = L.calcNote(e.eq, e.amt); // 用加減乘除記的，金額下面留著算式
     return `<li><button class="row" data-edit="${esc(e.id)}"><span class="tag ${c.eat ? 'eat' : c.inc ? 'inc' : ''}" aria-hidden="true">${esc(c.name[0])}</span><span><strong>${esc(title(e))}</strong><em>${[dup ? '<span class="dup">疑似重複</span>' : '', owe, esc(sub)].filter(Boolean).join('・')}</em></span><span class="num">${c.inc ? '+' : ''}${nt(e.amt)}${eq ? `<small>${eq.replace(/-/g, '−').replace(/[+−×÷]/g, '<wbr>$&')}</small>` : ''}${e.other > 0 ? `<small>我的 ${nt(L.mine(e))}</small>` : ''}</span></button></li>`;
   }
@@ -128,7 +128,7 @@
     const rem = L.reminders(S.prefs);
     $('bento').innerHTML = L.MEALS.map((m, i) => {
       const l = list.filter(e => e.cat === m.id), on = l.length > 0, sum = L.total(l);
-      const small = !on ? (rem[i].on ? `${rem[i].at} 提醒` : '不提醒') : l.map(e => e.place || e.note).filter(Boolean).join('、') || (sum ? '' : l.some(e => e.other) ? '代墊' : '沒花錢');
+      const small = !on ? (rem[i].on ? `${rem[i].at} 提醒` : '不提醒') : l.map(e => e.place || e.note).filter(Boolean).join('、') || (sum ? '' : l.some(e => e.other) ? '我幫人付' : '沒花錢');
       return `<button class="${on ? 'on' : 'off'}" data-meal="${m.id}" aria-label="${m.name}，${on ? nt(sum) : '還沒記'}"><svg viewBox="0 0 80 62" aria-hidden="true">${FOOD[m.id]}</svg><span>${m.name}</span><b class="num">${on ? nt(sum) : '還沒記'}</b><small>${esc(small) || '&nbsp;'}</small></button>`;
     }).join('');
     if (document.activeElement !== $('n-cat')) rHint();
@@ -161,9 +161,9 @@
     const gs = hide ? [] : groups(), due = gs.filter(g => g.left), one = due.length === 1;
     const line = (g, { e, a }) => { const had = e.split ? L.ate(e.split, g.who) : ''; return `<li class="owe-row"><button data-edit="${esc(e.id)}"><strong>${nt(a)}</strong><span class="mute">${L.md(e.d)}・${esc(title(e))}${had && had !== title(e) ? `・${esc(had)}` : ''}</span></button><button class="ghost" data-got="${esc(e.id)}" data-p="${esc(g.who)}">收到了</button></li>`; };
     const person = g => !g.left ? `<li class="who-done"><strong>${esc(g.name)}</strong><span class="mute">已還清・累計 ${nt(g.all)}</span></li>` :
-      `<li><details class="who" data-name="${esc(g.who)}"${(S.whoOpen[g.who] ?? one) ? ' open' : ''}><summary><span><strong>${esc(g.name)}</strong> 欠 <b class="num">${nt(g.left)}</b><small>${g.owe.length} 筆</small></span></summary><ul>${g.owe.map(x => line(g, x)).join('')}</ul><p class="mute">累計 ${nt(g.all)}・已收 ${nt(g.all - g.left)}</p>${g.owe.length > 1 ? `<button class="solid" data-gotall="${esc(g.who)}">全部收到</button>` : ''}</details></li>`;
+      `<li><details class="who" data-name="${esc(g.who)}"${(S.whoOpen[g.who] ?? one) ? ' open' : ''}><summary><span><strong>${esc(g.name)}</strong> 欠你 <b class="num">${nt(g.left)}</b><small>${g.owe.length} 筆</small></span></summary><ul>${g.owe.map(x => line(g, x)).join('')}</ul><p class="mute">累計 ${nt(g.all)}・已收 ${nt(g.all - g.left)}</p>${g.owe.length > 1 ? `<button class="solid" data-gotall="${esc(g.who)}">全部收到</button>` : ''}</details></li>`;
     const sum = due.reduce((n, g) => n + g.left, 0);
-    $('owed').innerHTML = gs.length ? `<details class="all"${S.owedOpen ? ' open' : ''}><summary><span>${sum ? `別人欠你 <b class="num">${nt(sum)}</b>（${due.length} 人）` : '代墊都收回了'}</span></summary><ul>${gs.map(person).join('')}</ul></details>` : '';
+    $('owed').innerHTML = gs.length ? `<details class="all"${S.owedOpen ? ' open' : ''}><summary><span>${sum ? `別人欠你 <b class="num">${nt(sum)}</b>（${due.length} 人）` : '別人都還你了'}</span></summary><ul>${gs.map(person).join('')}</ul></details>` : '';
     const d = $('owed').firstElementChild; if (!d) return;
     d.ontoggle = ev => { if (ev.target === d) S.owedOpen = d.open; };
     for (const w of d.querySelectorAll('details.who')) w.ontoggle = () => S.whoOpen[w.dataset.name] = w.open;
@@ -280,7 +280,7 @@
     if (document.activeElement !== sel) sel.innerHTML = `<option value="">全部分類</option>` + catOpts(S.qcat);
     const hit = (text ? L.search(all(), text, id => cat(id).name) : mon).filter(e => !S.qcat || e.cat === S.qcat);
     const show = text ? hit : mon; $('m-sum').textContent = nt(out(show)); const forOthers = owedSum(show.filter(e => e.other > 0));
-    $('m-inc').textContent = [inc(show) ? `收入 ${nt(inc(show))}` : '', forOthers ? `代墊 ${nt(forOthers)}` : ''].filter(Boolean).join('　');
+    $('m-inc').textContent = [inc(show) ? `收入 ${nt(inc(show))}` : '', forOthers ? `我幫人付 ${nt(forOthers)}` : ''].filter(Boolean).join('　');
     const days = {}; for (const e of hit) (days[e.d] = days[e.d] || []).push(e);
     const keys = Object.keys(days).sort().reverse(), ds = dupIds(); let left = 300;
     $('days').innerHTML = keys.length ? (text || S.qcat ? `<p class="mute" style="margin-bottom:12px">${hit.length} 筆${hit.length > 1 && out(hit) && !inc(hit) ? `・平均 ${nt(out(hit) / hit.length)}` : ''}${S.qcat && !text ? `・共 ${nt(out(hit) + inc(hit))}` : ''}</p>` : '') + keys.map(d => left <= 0 ? '' : (left -= days[d].length, `<div class="day"><header><span>${d.slice(0, 4) !== today().slice(0, 4) ? d.slice(0, 4) + '/' : ''}${L.md(d)}（${L.wd(d)}）</span><span class="num">${nt(out(days[d]))}</span></header><ul>${days[d].sort(newest).map(e => rowHtml(e, ds.has(e.id))).join('')}</ul></div>`)).join('') : `<p class="empty">${text || S.qcat ? '找不到' : '還沒有紀錄'}</p>`;
@@ -358,7 +358,7 @@
       if (s.missed > total3 / 2) notes.push('漏記很多，僅供參考');
       else if (s.missed) notes.push(`漏記 ${s.missed} 餐`);
       const others = owedSum(s.cur.filter(e => e.other > 0));
-      if (others) notes.push(`代墊 ${nt(others)}（不算在總額）`);
+      if (others) notes.push(`我幫人付 ${nt(others)}（不算在總額）`);
       const dn = dupes().filter(p => p.drop.d >= s.a && p.drop.d <= s.b);
       if (dn.length) notes.push(`${dn.length} 組疑似重複，可能多算 ${nt(L.total(dn.map(p => p.drop)))}`);
     }
@@ -544,7 +544,7 @@
     if (isFixed()) return saveFixed(amt);
     const d = $('f-date').value || today(), was = levels(), inc = S.side === 'in';
     const on = !zero && !inc && $('f-other-on').checked, part = +digits($('f-other')) || amt;
-    if (on && part > amt) { $('f-other').focus(); return toast('代墊超過總額'); }
+    if (on && part > amt) { $('f-other').focus(); return toast('幫人付的超過總額'); }
     const share = { other: on ? part : 0, who: on ? $('f-who').value.trim() : '', got: on && $('f-got').checked ? old?.got || today() : '' };
     const e = { ...(old || S.pre || {}), ...share, id: old ? old.id : uid(), d, amt, eq: zero ? '' : L.calcNote($('f-amt').value, amt), cat: pickedCat(), place: zero || inc ? '' : $('f-place').value.trim(), note: zero ? '沒花錢' : $('f-note').value.trim(), t: old ? old.t : d === today() ? hm() : '', c: old ? old.c : Date.now() };
     const ch = [{ id: e.id, before: old, after: e }];
@@ -752,7 +752,7 @@
     const fx = S.prefs.fixed || [], fl = favs();
     $('st-fixed').innerHTML = fx.map(f => `<button class="row" data-fixed="${esc(f.id)}"><span class="tag ${L.isIncome(f) ? 'inc' : ''}" aria-hidden="true">${f.day}</span><span><strong>${esc(title(f))}</strong><em>每月 ${f.day} 號，${nextText(f)}</em></span><span class="num">${L.isIncome(f) ? '+' : ''}${nt(f.amt)}</span></button>`).join('') || '<p class="mute">房租、訂閱這類，設一次自動記</p>';
     const owes = new Map(groups().map(g => [g.who, g]));
-    $('st-people').innerHTML = people().map(n => { const g = owes.get(n); return `<div class="inline" style="align-items:center"><span style="flex:1">${esc(n)} <span class="mute">${g ? g.left ? `還欠 ${nt(g.left)}` : '都還清了' : ''}</span></span><button class="warn" data-unperson="${esc(n)}" aria-label="移除 ${esc(n)}">移除</button></div>`; }).join('') || '<p class="mute">代墊時打的名字會出現在這</p>';
+    $('st-people').innerHTML = people().map(n => { const g = owes.get(n); return `<div class="inline" style="align-items:center"><span style="flex:1">${esc(n)} <span class="mute">${g ? g.left ? `欠你 ${nt(g.left)}` : '都還清了' : ''}</span></span><button class="warn" data-unperson="${esc(n)}" aria-label="移除 ${esc(n)}">移除</button></div>`; }).join('') || '<p class="mute">代墊時打的名字會出現在這</p>';
     $('st-favs').innerHTML = fl.map((f, i) => `<div class="inline" style="align-items:center"><span style="flex:1">${esc(f.note || f.place)} <b class="num">${nt(f.amt)}</b></span><button class="warn" data-unfav="${i}" aria-label="移除 ${esc(f.note || f.place)}">移除</button></div>`).join('') + '<p class="mute">記 3 次會自動出現</p>';
     const spots = (S.prefs.geo || []).length; $('st-geo').hidden = !spots; $('st-geo-n').textContent = `${spots} 個，存在你的紀錄裡`;
     const own = S.prefs.cats || [];

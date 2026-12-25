@@ -433,7 +433,7 @@ const L = (() => {
       if ((m = t.match(/^(\d{1,2})月$/))) return e => +e.d.slice(5, 7) === +m[1];
       if ((m = t.match(/^(\d{1,2})[\/月](\d{1,2})日?$/))) return e => +e.d.slice(5, 7) === +m[1] && +e.d.slice(8) === +m[2];
       const n = /^\$?[\d,]+$/.test(t) ? +t.replace(/[$,]/g, '') : NaN;
-      return e => e.amt === n || half([e.place, e.note, e.inv, e.items, catName(e.cat), e.other > 0 ? `代墊 幫別人付 幫${e.who || ''}付` : '', e.split ? `分帳 ${e.split.lines.map(l => l.n).join(' ')}` : ''].join(' ')).toLowerCase().includes(t);
+      return e => e.amt === n || half([e.place, e.note, e.inv, e.items, catName(e.cat), e.other > 0 ? `代墊 幫人付 幫別人付 幫${e.who || ''}付` : '', e.split ? `分帳 ${e.split.lines.map(l => l.n).join(' ')}` : ''].join(' ')).toLowerCase().includes(t);
     });
     return list.filter(e => terms.every(f => f(e)));
   }

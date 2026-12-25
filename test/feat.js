@@ -7,7 +7,7 @@ const G = fake('localhost/MMM1-data'), KEY = 'github_pat_' + 'k'.repeat(30); G.t
 const until = async (f, what, ms = 9000) => { const t = Date.now(); for (;;) { if (await f().catch(() => 0)) return; if (Date.now() - t > ms) throw new Error('等不到 ' + what); await new Promise(r => setTimeout(r, 50)); } };
 (async () => {
   const br = await chromium.launch({ args: ['--no-sandbox'] }), errs = [];
-  const mk = async o => { const c = await br.newContext({ timezoneId: 'Asia/Taipei', locale: 'zh-TW', deviceScaleFactor: 2, serviceWorkers: 'block', ...o }); await G.attach(c); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.stack)); await p.goto('http://localhost:8135/'); p.T = s => p.locator(s).innerText(); return p; };
+  const mk = async o => { const c = await br.newContext({ timezoneId: 'Asia/Taipei', locale: 'zh-TW', deviceScaleFactor: 2, serviceWorkers: 'block', ...o }); await c.clock.install({ time: new Date('2026-12-25T20:00:00+08:00') }); await G.attach(c); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.stack)); await p.goto('http://localhost:8135/'); p.T = s => p.locator(s).innerText(); return p; };
   const p = await mk({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }), ents = () => p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('jz:m:')).flatMap(k => Object.values(JSON.parse(localStorage[k]))));
   // 首頁：打字、按 ＋ 按鈕
   await p.fill('#quick', '便當'); await p.fill('#n-amt', '150'); A.ok(await p.locator('#n-ops').isVisible()); await p.click('#n-ops [data-op="-"]'); A.equal(await p.inputValue('#n-amt'), '150-'); await p.click('#n-ops [data-op="+"]'); A.equal(await p.inputValue('#n-amt'), '150+'); A.equal(await p.evaluate(() => document.activeElement.id), 'n-amt');

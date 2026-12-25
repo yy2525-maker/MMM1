@@ -45,7 +45,7 @@ A.deepEqual(JSON.parse(sh('git -C data.git show main:reminder.json')), r.saved);
 run(['applied'], NOON, rem({ lunch: { at: '12:15', on: false } })); A.equal(sh('git -C data.git rev-list --count main').trim(), '2');
 // 欠款：只在當天最後一次提醒說，幾個月前的也算；沒到天數、關掉、已經還的不說
 const owes = { 'months': [{ name: '2026-11.json' }, { name: '2026-12.json' }], 'months/2026-11.json': { e: { o: { d: '2026-11-25', cat: 'lunch', amt: 550, other: 550, who: '小明', x: 0 } } }, ...m({ ...e('food', 300, '2026-12-23'), other: 90, who: '阿華' }, e('breakfast', 1), e('lunch', 1), e('dinner', 1)) };
-A.equal(run(['check', 'dinner'], EVE, owes).message, '每天 19:50 提醒：小明 NT$550（30 天）還沒還。https://yy2525-maker.github.io/MMM1/');
+A.equal(run(['check', 'dinner'], EVE, owes).message, '每天 19:50 提醒：小明欠你 NT$550（30 天）。https://yy2525-maker.github.io/MMM1/');
 A.equal(run(['check', 'lunch'], NOON, owes).message, '');
 A.equal(run(['check', 'dinner'], EVE, { ...owes, 'prefs.json': { owe: { on: false } } }).message, '');
 A.match(run(['check', 'dinner'], EVE, { ...owes, 'prefs.json': { owe: { days: 30 } } }).message, /小明/);

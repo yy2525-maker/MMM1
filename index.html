@@ -300,7 +300,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
      <div class="ops" id="n-ops" data-ops="n-amt" hidden></div>
      <label>分類<span class="sel"><select id="n-cat"></select></span></label>
      <button class="solid">記下</button>
-     <div class="forwho"><label><input type="checkbox" id="n-other">代墊</label><input id="n-who" maxlength="12" placeholder="幫誰" aria-label="幫誰付" autocomplete="off" hidden></div>
+     <div class="forwho"><label><input type="checkbox" id="n-other">我幫人付</label><input id="n-who" maxlength="12" placeholder="幫誰" aria-label="幫誰付" autocomplete="off" hidden></div>
      <div class="chips" id="n-whos" hidden></div>
     </form>
     <div class="more"><p class="hint" id="hint" aria-live="polite"></p><button type="button" class="ghost" id="n-near">定位店家</button><button type="button" class="ghost" id="n-more">店名・日期</button></div>
@@ -377,8 +377,8 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
  <div class="db" id="sh-body">
   <div class="seg" id="f-kind"><button type="button" data-kind="out" aria-pressed="true">花費</button><button type="button" data-kind="in" aria-pressed="false">收入</button></div>
   <div><label class="money"><span>NT$</span><input id="f-amt" inputmode="decimal" autocomplete="off" aria-label="金額" placeholder="0"></label><p id="f-sum" class="mute" aria-live="polite" style="margin-top:6px;font-weight:600" hidden></p><div class="ops" data-ops="f-amt" style="margin-top:10px"></div></div>
-  <div id="w-other"><label class="chk"><span>代墊</span><input type="checkbox" id="f-other-on"></label>
-   <div id="other-more" hidden><div class="two" style="margin-top:6px"><div><label class="lab" for="f-who">幫誰</label><input id="f-who" maxlength="12" autocomplete="off"></div><div><label class="lab" for="f-other">代墊多少</label><input id="f-other" inputmode="numeric" placeholder="全部" autocomplete="off"></div></div>
+  <div id="w-other"><label class="chk"><span>我幫人付</span><input type="checkbox" id="f-other-on"></label>
+   <div id="other-more" hidden><div class="two" style="margin-top:6px"><div><label class="lab" for="f-who">幫誰付</label><input id="f-who" maxlength="12" autocomplete="off"></div><div><label class="lab" for="f-other">幫對方付多少</label><input id="f-other" inputmode="numeric" placeholder="全部" autocomplete="off"></div></div>
     <div class="chips" id="f-whos"></div><label class="chk" style="margin-top:8px"><span>已還我</span><input type="checkbox" id="f-got"></label></div></div>
   <button type="button" class="ghost" id="f-split">跟大家分帳</button>
   <div><label class="lab" for="f-note" id="l-note">買了什麼</label><input id="f-note" autocomplete="off" placeholder="便當"></div>
@@ -400,7 +400,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
   <div><span class="lab">誰一起</span><div class="chips" id="sp-who" style="margin:0 0 8px"></div>
    <div class="inline"><input id="sp-name" maxlength="12" placeholder="新增名字" aria-label="新增名字" autocomplete="off"><button type="button" class="ghost" id="sp-add">加入</button></div></div>
   <div><span class="lab">品項</span><div id="sp-lines"></div><button type="button" class="ghost" id="sp-more" style="margin-top:12px">＋ 品項</button></div>
-  <div><label class="lab" for="sp-total">總金額</label><div class="inline"><input id="sp-total" inputmode="decimal" autocomplete="off"><button type="button" class="ghost" id="sp-fee">＋10%</button></div></div>
+  <div><label class="lab" for="sp-total">總金額（我付的）</label><div class="inline"><input id="sp-total" inputmode="decimal" autocomplete="off"><button type="button" class="ghost" id="sp-fee">＋10%</button></div></div>
   <div><label class="lab" for="sp-place">店名</label><div class="inline"><input id="sp-place" autocomplete="off"><button type="button" class="ghost" id="sp-near">定位</button></div><p class="mute" id="sp-near-say" role="status"></p><div class="chips near" id="sp-near-list"></div></div>
   <div class="two"><div><label class="lab" for="sp-date">日期</label><input id="sp-date" type="date"></div><div><label class="lab" for="sp-cat">分類</label><div class="sel"><select id="sp-cat"></select></div></div></div>
   <ul id="sp-out" aria-live="polite"></ul>
