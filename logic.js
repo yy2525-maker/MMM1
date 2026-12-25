@@ -75,6 +75,19 @@ const L = (() => {
   // ---- 一句話記帳：「昨天 晚餐 火鍋 680 在 海底撈」 ----
   const MEALWORD = [['breakfast', /早午餐|早餐|早點/], ['lunch', /午餐|中餐|午飯/], ['dinner', /晚餐|晚飯/]];
   const BRANDS = /7-?eleven|7-?11|85度c|50嵐|全家|全聯|萊爾富|家樂福|好市多|星巴克|路易莎|麥當勞|肯德基|摩斯|屈臣氏|康是美|寶雅|蝦皮|momo|uber\s*eats|foodpanda/i;
+  // 金額可以是算式。tidy 把打的字整理成 150+50×2 這種樣子，calc 先乘除後加減，四捨五入到元；算不出來是 NaN
+  const tidy = t => half(String(t)).replace(/[*xX✕]/g, '×').replace(/\//g, '÷').replace(/[−–]/g, '-').replace(/[^\d.+\-×÷]/g, '')
+    .replace(/[+\-×÷]+(?=[+\-×÷])/g, '').replace(/^[+\-×÷]+/, '').replace(/(\.\d*)\.+/g, '$1');
+  function calc(t) {
+    const k = t.replace(/[+\-×÷.]+$/, '').match(/\d*\.?\d+|[+\-×÷]/g); if (!k) return NaN;
+    const sum = [+k[0]];
+    for (let i = 1; i < k.length; i += 2) {
+      const n = +k[i + 1], l = sum.length - 1;
+      if (k[i] === '×') sum[l] *= n; else if (k[i] === '÷') sum[l] /= n; else sum.push(k[i] === '-' ? -n : n);
+    }
+    const r = Math.round(+sum.reduce((a, b) => a + b, 0).toFixed(6)); return Number.isFinite(r) ? r : NaN;
+  }
+  const isCalc = t => /\d[+\-×÷]/.test(t);
   function parseQuick(text, ctx) {
     const { now = new Date(), places = [], cats = CATS } = ctx || {};
     const today = ymd(now);
@@ -85,6 +98,8 @@ const L = (() => {
     const known = places.filter(p => p.length > 1).sort((a, b) => b.length - a.length).find(p => s.toLowerCase().includes(half(p).toLowerCase()));
     if (known) { place = known; drop(s.toLowerCase().indexOf(half(known).toLowerCase()), half(known).length); }
     else if (!cut(BRANDS, m => place = m[0].trim())) cut(/(?:在|@)\s*([^\s\d][^\s]*)/, m => place = m[1]);
+    // 150+50*2 先算好。只有減號或斜線的不算，可能是日期或門牌
+    s = s.replace(/\d[\d,]*(?:\.\d+)?(?:\s*[-+*/×÷xX]\s*\d[\d,]*(?:\.\d+)?)+/g, m => /[+*×÷xX]/.test(m) && calc(tidy(m)) > 0 ? calc(tidy(m)) : m);
     if (!cut(/大前天/, () => d = addDays(today, -3)) && !cut(/前天/, () => d = addDays(today, -2)) && !cut(/昨天|昨日/, () => d = addDays(today, -1)) &&
         !cut(/昨晚/, () => { d = addDays(today, -1); cat = 'dinner'; }) && !cut(/今天|今日|剛剛|剛才/, () => { }))
       cut(/(?:(\d{4})[\/年-])?(\d{1,2})[\/月](\d{1,2})日?(?=\D)/, m => {
@@ -339,19 +354,30 @@ const L = (() => {
   }
 
   // 每天提醒用：哪幾餐還沒記、今天有沒有讓預算跨過八成或上限
-  function status(months, prefs, today, hour) {
+  function status(months, prefs, today) {
     const list = Object.values(months).flatMap(m => Object.entries(m).filter(([, e]) => !e.x).map(([id, e]) => ({ ...e, id })));
     const all = [...list, ...dueFixed(prefs.fixed, months, today)], wait = pendingFixed(prefs.fixed, months, today);
     const has = id => list.some(e => e.d === today && e.cat === id), name = id => [...CATS, ...(prefs.cats || [])].find(c => c.id === id)?.name || '其他';
     const flat = b => new Map([['', b.total], ...b.cats.map(c => [c.id, c])].filter(x => x[1]));
     const now = flat(budget(prefs.budget, all, wait, today)), before = flat(budget(prefs.budget, all.filter(e => e.d !== today), wait, today));
     return {
-      missing: MEALS.filter(m => +m.at.slice(0, 2) <= hour && !has(m.id)).map(m => m.name),
+      missing: MEALS.filter(m => !has(m.id)).map(m => m.name),
       budget: [...now].filter(([k, v]) => v.level && v.level !== before.get(k)?.level).map(([k, v]) => ({ name: k ? name(k) : '這個月總預算', level: v.level, left: Math.round(v.left) })),
     };
   }
+  // 提醒時間：設定裡有改過的用改過的，沒有就用預設。rem = { lunch: { at: '12:50', on: true } }
+  const reminders = prefs => MEALS.map(m => { const r = prefs?.rem?.[m.id] || {}; return { id: m.id, name: m.name, at: /^([01]\d|2[0-3]):[0-5]\d$/.test(r.at) ? r.at : m.at, on: r.on !== false }; });
+  const late = at => at < '04:00' ? '3' + at : '1' + at; // 半夜的算前一天，排在最後
+
+  // 某一餐的提醒到了，要說什麼。只有當天最後一次提醒會補說前面沒記的餐和預算；關掉提醒的餐不說
+  function remind(months, prefs, today, id) {
+    const on = reminders(prefs).filter(r => r.on).sort((a, b) => late(a.at).localeCompare(late(b.at))), me = on.find(r => r.id === id);
+    if (!me) return { missing: [], budget: [] };
+    const last = on[on.length - 1] === me, s = status(months, prefs, today), ask = last ? on : [me];
+    return { at: me.at, missing: MEALS.filter(m => ask.some(r => r.id === m.id) && s.missing.includes(m.name)).map(m => m.name), budget: last ? s.budget : [] };
+  }
   function niceMax(v) { if (v <= 0) return 100; const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 4, 5, 10].map(k => k * p).find(x => x >= v); }
 
-  return { CATS, INCOME, isIncome, MEALS, addMonth, dayIn, fixedId, dueFixed, pendingFixed, firstMonth, nextFixed, budget, favKey, frequent, savings, search, status, ymd, toDate, addDays, dayDiff, wd, md, readDay, guess, guessInvoice, shopKey, sameShop, parseQuick, decode, parseInvoices, findDupes, merge, period, stats, total, niceMax, mealAt };
+  return { CATS, INCOME, isIncome, MEALS, addMonth, dayIn, fixedId, dueFixed, pendingFixed, firstMonth, nextFixed, budget, favKey, frequent, savings, search, status, reminders, remind, tidy, calc, isCalc, ymd, toDate, addDays, dayDiff, wd, md, readDay, guess, guessInvoice, shopKey, sameShop, parseQuick, decode, parseInvoices, findDupes, merge, period, stats, total, niceMax, mealAt };
 })();
 if (typeof module !== 'undefined') module.exports = L;

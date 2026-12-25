@@ -111,9 +111,10 @@
     const t = today(), every = all().filter(e => e.d === t).sort(newest), list = every.filter(e => !L.isIncome(e)), d = L.toDate(t);
     $('date').textContent = `${d.getMonth() + 1}/${d.getDate()} 週${L.wd(t)}`;
     $('ask').textContent = S.state === 'load' ? '正在拿你的紀錄…' : S.state === 'off' ? '現在沒辦法存檔' : question(list);
-    $('bento').innerHTML = L.MEALS.map(m => {
+    const rem = L.reminders(S.prefs);
+    $('bento').innerHTML = L.MEALS.map((m, i) => {
       const l = list.filter(e => e.cat === m.id), on = l.length > 0, sum = L.total(l);
-      const small = !on ? `${m.at} 提醒` : l.map(e => e.place || e.note).filter(Boolean).join('、') || (sum ? '' : '沒花錢');
+      const small = !on ? (rem[i].on ? `${rem[i].at} 提醒` : '不提醒') : l.map(e => e.place || e.note).filter(Boolean).join('、') || (sum ? '' : '沒花錢');
       return `<button class="${on ? 'on' : 'off'}" data-meal="${m.id}" aria-label="${m.name}，${on ? nt(sum) : '還沒記'}"><svg viewBox="0 0 80 62" aria-hidden="true">${FOOD[m.id]}</svg><span>${m.name}</span><b class="num">${on ? nt(sum) : '還沒記'}</b><small>${esc(small) || '&nbsp;'}</small></button>`;
     }).join('');
     if (document.activeElement !== $('n-cat')) rHint();
@@ -159,13 +160,24 @@
   const dayName = d => { const n = L.dayDiff(today(), d); return n === 0 ? '今天' : n === 1 ? '昨天' : n === 2 ? '前天' : `${L.md(d)}（${L.wd(d)}）`; };
   const names = () => [...places().keys()].filter(p => p.length <= 12);
   const digits = el => { const v = el.value.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 65248)).replace(/[^\d]/g, ''); if (v !== el.value) el.value = v; return v; };
+  // 金額可以打算式，例如 150+50×2。回傳整理過的字，用 L.calc 算
+  const plus = el => { const old = el.value, v = L.tidy(old); if (v !== old) { const at = el.selectionStart - (old.length - v.length); el.value = v; if (document.activeElement === el) el.setSelectionRange(at, at); } return v; };
+  for (const box of document.querySelectorAll('[data-ops]')) { // iPhone 的數字鍵盤沒有這些符號
+    box.innerHTML = [['+', '＋', '加'], ['-', '－', '減'], ['×', '×', '乘'], ['÷', '÷', '除']].map(([v, t, n]) => `<button type="button" data-op="${v}" aria-label="${n}">${t}</button>`).join('');
+    box.onmousedown = ev => ev.preventDefault(); // 不要讓鍵盤收起來
+    box.onclick = ev => {
+      const op = ev.target.dataset.op, el = $(box.dataset.ops), v = plus(el); if (!op) return;
+      if (v) { el.value = v.replace(/[+\-×÷.]$/, '') + op; el.dispatchEvent(new Event('input')); }
+      el.focus();
+    };
+  }
   function defaultCat() { const h = now().getHours() + now().getMinutes() / 60, m = L.mealAt(h); return L.MEALS.some(x => x.id === m) && !all().some(x => x.d === today() && x.cat === m) ? m : 'drink'; }
   // 「買了什麼」裡也認得日期、店名和金額，所以「昨天 便當 120」一次打完也可以。分類會先猜，選過就照選的
   let catPicked = false;
   function draft() {
-    const text = $('quick').value.trim(), a = digits($('n-amt'));
-    const p = L.parseQuick(`${text} ${a}`, { now: now(), cats: [...cats(), ...L.INCOME], places: names() });
-    if (a) p.amt = +a || null;
+    const text = $('quick').value.trim(), a = plus($('n-amt')), n = a ? L.calc(a) : 0;
+    const p = L.parseQuick(`${text} ${n || ''}`, { now: now(), cats: [...cats(), ...L.INCOME], places: names() });
+    if (a) p.amt = n > 0 ? n : null;
     p.cat = catPicked ? $('n-cat').value : text ? p.cat : defaultCat();
     return p;
   }
@@ -176,17 +188,19 @@
     if (sel.dataset.o !== opts) { sel.innerHTML = opts; sel.dataset.o = opts; }
     if (sel.value !== p.cat) sel.value = p.cat;
     const more = [p.d !== today() ? dayName(p.d) : '', p.place, !$('n-amt').value && p.amt ? nt(p.amt) : ''].filter(Boolean);
-    $('hint').textContent = more.length ? '會一起記：' + more.join('・') : L.isIncome(p) ? '這筆會記成收入' : '沒有發票的店也能記';
+    const add = L.isCalc($('n-amt').value) ? (p.amt ? `算出來 ${nt(p.amt)}` : '算出來要大於 0') : '';
+    $('hint').textContent = add ? add + (more.length ? '，會一起記：' + more.join('・') : '') : more.length ? '會一起記：' + more.join('・') : L.isIncome(p) ? '這筆會記成收入' : '沒有發票的店也能記';
   }
-  const clearDraft = () => { $('quick').value = $('n-amt').value = ''; catPicked = false; rHint(); };
+  const clearDraft = () => { $('n-ops').hidden = document.activeElement !== $('n-amt'); $('quick').value = $('n-amt').value = ''; catPicked = false; rHint(); };
   $('quick').oninput = $('n-amt').oninput = rHint;
   $('n-cat').onchange = () => { catPicked = true; };
+  $('n-amt').onfocus = () => $('n-ops').hidden = false; // 記完才收起來，中途收會讓下面的按鈕跳動
   $('quick').onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing && !draft().amt) { ev.preventDefault(); $('n-amt').focus(); } };
   $('n-more').onclick = () => openSheet({ ...draft(), t: '' }, '', true);
   $('say').onsubmit = async ev => {
     ev.preventDefault();
     const p = draft();
-    if (!p.amt) { $('n-amt').focus(); return toast('先填金額'); }
+    if (!p.amt) { $('n-amt').focus(); return toast(L.isCalc($('n-amt').value) ? '算出來要大於 0' : '先填金額'); }
     const old = [$('quick').value, $('n-amt').value, catPicked, p.cat];
     const e = { ...p, id: uid(), t: p.d === today() ? hm() : '', c: Date.now() }, ch = [{ id: e.id, before: null, after: e }];
     const was = levels(); clearDraft();
@@ -328,7 +342,7 @@
   function openSheet(e, mode = '', home) {
     S.mode = mode; S.edit = mode === 'edit' || mode === 'fixedit' ? e : null; fromHome = !!home; sheetPicked = !!(S.edit || e.cat);
     S.side = L.isIncome(e) ? 'in' : 'out';
-    $('f-amt').value = e.amt === 0 || e.amt ? e.amt : ''; $('f-place').value = e.place || ''; $('f-note').value = e.note || '';
+    $('f-amt').value = e.amt === 0 || e.amt ? e.amt : ''; rSum(); $('f-place').value = e.place || ''; $('f-note').value = e.note || '';
     $('f-date').value = e.d || today(); $('f-date').max = L.addDays(today(), 366); $('f-day').value = e.day || L.toDate(today()).getDate();
     $('newcat').hidden = true; $('f-newcat').value = ''; $('f-fix').checked = false; $('f-fav').checked = mode === 'edit' && inFavs(e);
     $('f-inv').hidden = !e.inv && !e.fx; $('f-inv').innerHTML = e.inv ? `<b>雲端發票 ${esc(e.inv)}</b><br>${esc(e.items).replace(/\n/g, '<br>')}` : e.fx ? '這筆是每月固定自動記的。這裡只改這一筆，之後的金額到「設定」改。' : '';
@@ -380,7 +394,8 @@
   $('f-places').onclick = ev => { const p = ev.target.dataset.place; if (p) { $('f-place').value = p; rPlaces(); } };
   $('f-place').oninput = () => rPlaces();
   $('f-yest').onclick = () => $('f-date').value = L.addDays(today(), -1);
-  $('f-amt').oninput = () => digits($('f-amt'));
+  function rSum() { const v = plus($('f-amt')), on = L.isCalc(v), n = L.calc(v); $('f-amt').classList.toggle('long', on); $('f-sum').hidden = !on; $('f-sum').textContent = n > 0 ? `算出來 ${nt(n)}` : '算出來要大於 0'; }
+  $('f-amt').oninput = rSum;
   const nextText = f => { const d = L.nextFixed(f, S.months, today()); return `下一次 ${d.slice(0, 4) !== today().slice(0, 4) ? d.slice(0, 4) + '/' : ''}${L.md(d)}`; };
   async function saveFixed(amt) {
     const old = S.edit, day = +$('f-day').value, cur = today().slice(0, 7), list = S.prefs.fixed || [];
@@ -390,8 +405,8 @@
     $('sheet').close(); toast(`每月 ${day} 號自動記 ${title(f)}，${nextText(f)}`); await runFixed(true);
   }
   async function saveSheet(zero) {
-    const amt = zero ? 0 : parseInt($('f-amt').value, 10), old = S.edit;
-    if (!zero && !(amt > 0) && !(old && old.amt === 0 && amt === 0)) { $('f-amt').focus(); return toast('先填金額'); }
+    const amt = zero ? 0 : L.calc(plus($('f-amt'))), old = S.edit;
+    if (!zero && !(amt > 0) && !(old && old.amt === 0 && amt === 0)) { $('f-amt').focus(); return toast(L.isCalc($('f-amt').value) ? '算出來要大於 0' : '先填金額'); }
     if (isFixed()) return saveFixed(amt);
     const d = $('f-date').value || today(), was = levels(), inc = S.side === 'in';
     const e = { ...(old || {}), id: old ? old.id : uid(), d, amt, cat: pickedCat(), place: zero || inc ? '' : $('f-place').value.trim(), note: zero ? '沒花錢' : $('f-note').value.trim(), t: old ? old.t : d === today() ? hm() : '', c: old ? old.c : Date.now() };
@@ -427,7 +442,7 @@
   // ---- 設定 ----
   function rSet() {
     rSync();
-    $('st-rem').textContent = !S.sync.linked ? '要先連接 GitHub，提醒才知道你哪一餐還沒記。' : `提醒由 Claude 傳給你，每天 ${L.MEALS.map(m => m.at).join('、')} 各看一次當天的紀錄，還沒記的那一餐才提醒。預算快用完時，晚上那次也會說。想改時間或關掉，到專案對話說一聲就好。`;
+    $('st-rem').textContent = !S.sync.linked ? '要先連接 GitHub，提醒才知道你哪一餐還沒記。' : '時間到了那一餐還沒記，Claude 才會提醒你。預算快用完時，當天最後一次提醒也會說。改時間最慢隔天生效，想今天就生效，到專案對話說一聲。';
     const fx = S.prefs.fixed || [], fl = favs();
     $('st-fixed').innerHTML = fx.map(f => `<button class="row" data-fixed="${esc(f.id)}"><span class="tag ${L.isIncome(f) ? 'inc' : ''}" aria-hidden="true">${f.day}</span><span><strong>${esc(title(f))}</strong><em>每月 ${f.day} 號，${nextText(f)}</em></span><span class="num">${L.isIncome(f) ? '+' : ''}${nt(f.amt)}</span></button>`).join('') || '<p>房租、電話費、訂閱、薪水這類每個月一樣的，設定一次就會自動記。</p>';
     $('st-favs').innerHTML = fl.map((f, i) => `<div class="inline" style="align-items:center"><span style="flex:1">${esc(f.note || f.place)} <b class="num">${nt(f.amt)}</b></span><button class="warn" data-unfav="${i}" aria-label="移除 ${esc(f.note || f.place)}">移除</button></div>`).join('') + '<p class="mute">同樣的東西、同樣的金額記過 3 次會自動出現。也可以在記帳時打開「放到常買」。</p>';
@@ -439,10 +454,21 @@
     $('st-link').textContent = s.linked ? '換一把金鑰' : '連接 GitHub'; $('st-link').className = s.linked && !SYNC[s.err] ? 'ghost' : 'solid';
     $('st-now').hidden = $('st-out').hidden = !s.linked;
   }
+  // 時間只在打開設定時畫一次，免得同步時把正在轉的時間選單關掉
+  function rRem() {
+    $('st-rems').innerHTML = L.reminders(S.prefs).map(r => `<div class="rem${r.on ? '' : ' no'}"><span>${r.name}</span><input type="time" data-rem="${r.id}" value="${r.at}" aria-label="${r.name}提醒時間"><label class="chk"><input type="checkbox" data-remon="${r.id}" aria-label="${r.name}要不要提醒"${r.on ? ' checked' : ''}></label></div>`).join('');
+  }
+  async function saveRem() {
+    const old = L.reminders(S.prefs), rem = Object.fromEntries(old.map(r => [r.id, { at: document.querySelector(`[data-rem=${r.id}]`).value || r.at, on: document.querySelector(`[data-remon=${r.id}]`).checked }]));
+    for (const r of old) document.querySelector(`[data-rem=${r.id}]`).closest('.rem').classList.toggle('no', !rem[r.id].on);
+    if (old.every(r => r.at === rem[r.id].at && r.on === rem[r.id].on)) return;
+    if (await savePrefs({ rem })) toast(S.sync.linked ? '存好了，最慢隔天開始照新的時間提醒' : '存好了，連接 GitHub 後才會提醒');
+  }
+  $('st-rems').onchange = saveRem;
   function openSet(at) {
     const b = S.prefs.budget || {}, by = Object.fromEntries((b.by || []).map(x => [x.c, x.amt]));
     $('st-total').value = b.total || ''; $('st-by').innerHTML = cats().map(c => `<label>${esc(c.name)}<input inputmode="numeric" data-lim="${esc(c.id)}" id="lim-${esc(c.id)}" placeholder="不限" value="${by[c.id] || ''}"></label>`).join('');
-    $('st-more').open = !!(b.by || []).length; rSet(); $('setd').showModal(); $('st-body').scrollTop = 0; if (at) $(at).focus();
+    $('st-more').open = !!(b.by || []).length; rRem(); rSet(); $('setd').showModal(); $('st-body').scrollTop = 0; if (at) $(at).focus();
   }
   async function saveBudget() {
     const b = { total: +digits($('st-total')) || 0, by: [...document.querySelectorAll('[data-lim]')].map(i => ({ c: i.dataset.lim, amt: +digits(i) || 0 })).filter(x => x.amt) };
@@ -450,7 +476,7 @@
     if (JSON.stringify([b.total, b.by]) !== JSON.stringify([old.total || 0, old.by || []])) await savePrefs({ budget: b });
   }
   $('st-bud').onchange = saveBudget; $('st-bud').oninput = ev => digits(ev.target);
-  $('setd').addEventListener('close', saveBudget); // iPhone 上直接按「完成」時，欄位可能還沒觸發 change
+  $('setd').addEventListener('close', () => { saveBudget(); saveRem(); }); // iPhone 上直接按「完成」時，欄位可能還沒觸發 change
   $('open-set').onclick = () => openSet();
   $('open-find').onclick = () => { S.qcat = ''; go('list'); $('q').focus(); };
   // iPhone 放到主畫面後不能直接下載，改叫出「分享」讓人存到檔案
