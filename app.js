@@ -747,8 +747,22 @@
   };
 
   // ---- 設定 ----
+  const PUSH_SAY = { home: '先加到主畫面，再從那裡打開', none: '這台不支援', denied: '被擋住了，到手機「設定」打開', on: '開著', off: '' };
+  let pushing = false;
+  function rPush() {
+    const s = Notify.state(), linked = S.sync.linked, b = $('st-push-on');
+    $('st-push-say').textContent = linked ? PUSH_SAY[s] : '先連接 GitHub';
+    b.hidden = !linked || !(s === 'on' || s === 'off'); b.disabled = pushing; b.textContent = pushing ? '處理中' : s === 'on' ? '關閉' : '開啟';
+  }
+  $('st-push-on').onclick = async () => {
+    const was = Notify.state(), job = was === 'on' ? Notify.off() : Notify.on(); // Notify.on 要直接從按鈕叫
+    pushing = true; rPush();
+    try { await job; toast(was === 'on' ? '通知關掉了' : Notify.state() === 'on' ? '開好了，一兩分鐘內會收到第一則' : '沒有開通知'); }
+    catch (e) { console.error(e); toast('沒開成，再按一次'); }
+    pushing = false; rPush();
+  };
   function rSet() {
-    rSync();
+    rSync(); rPush();
     $('st-rem').textContent = !S.sync.linked ? '連接 GitHub 後才會提醒' : '沒記才提醒，欠款併在最後一次。改時間隔天生效';
     const fx = S.prefs.fixed || [], fl = favs();
     $('st-fixed').innerHTML = fx.map(f => `<button class="row" data-fixed="${esc(f.id)}"><span class="tag ${L.isIncome(f) ? 'inc' : ''}" aria-hidden="true">${f.day}</span><span><strong>${esc(title(f))}</strong><em>每月 ${f.day} 號，${nextText(f)}</em></span><span class="num ${L.isIncome(f) ? 'amt-in' : 'amt-out'}">${L.isIncome(f) ? '+' : ''}${nt(f.amt)}</span></button>`).join('') || '<p class="mute">房租、訂閱這類，設一次自動記</p>';
@@ -830,6 +844,7 @@
   $('st-out').onclick = async () => {
     const b = $('st-out'); if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '再按一次就登出'; setTimeout(() => { b.dataset.sure = ''; b.textContent = '登出'; }, 5000); return; }
     b.dataset.sure = ''; b.textContent = '登出';
+    if (!S.sync.pending) await Notify.off().catch(() => { }); // 登出的裝置不再收通知
     toast(await Backend.unlink() ? '已登出，GitHub 上的紀錄還在' : '還沒上傳完，先不登出');
   };
 
@@ -901,5 +916,6 @@
     const had = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => document.hidden || r.update().catch(() => { })), () => { });
     navigator.serviceWorker.addEventListener('controllerchange', () => had && toast('有新版本', () => location.reload(), '更新'));
+    Notify.refresh().catch(() => { });
   }
 }

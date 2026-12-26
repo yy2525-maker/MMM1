@@ -43,6 +43,11 @@ sh('cd w && git checkout -q -B main && git add -A && git -c user.name=t -c user.
 r = run(['applied'], NOON, rem({ lunch: { at: '12:15', on: false } }), { TMPDIR: T + '/tmp' }); A.deepEqual(r.saved.lunch, { trigger_id: 'tl', at: '12:15', on: false });
 A.deepEqual(JSON.parse(sh('git -C data.git show main:reminder.json')), r.saved); A.equal(sh('git -C data.git show main:months/2026-12.json'), rec); A.equal(sh('git -C data.git diff --name-only main~1 main').trim(), 'reminder.json'); A.deepEqual(fs.readdirSync(T + '/tmp'), []);
 run(['applied'], NOON, rem({ lunch: { at: '12:15', on: false } })); A.equal(sh('git -C data.git rev-list --count main').trim(), '2');
+// 有開手機通知：有話要說時碰一下 push/go，讓 GitHub 傳；沒話說、沒人開通知就不碰
+const pushOn = { 'push/subs': [{ name: 'a.json' }] }, count = () => +sh('git -C data.git rev-list --count main');
+run(['check', 'lunch'], NOON, { ...m(e('lunch', 50)), ...pushOn }); run(['check', 'lunch'], NOON, m()); A.equal(count(), 2);
+r = run(['check', 'lunch'], NOON, { ...m(), ...pushOn }, { TMPDIR: T + '/tmp' }); A.match(r.message, /午餐還沒記/); A.ok(!r.error, r.error); A.equal(count(), 3); A.equal(sh('git -C data.git diff --name-only main~1 main').trim(), 'push/go'); A.equal(sh('git -C data.git show main:months/2026-12.json'), rec); A.deepEqual(fs.readdirSync(T + '/tmp'), []);
+r = run(['check', 'lunch'], NOON, { ...m(), ...pushOn }, { JZ_URL: T + '/nowhere.git' }); A.match(r.message, /午餐還沒記/, '叫不到手機通知，這邊照樣提醒'); A.match(r.error, /手機通知/);
 // 欠款：只在當天最後一次提醒說，幾個月前的也算；沒到天數、關掉、已經還的不說
 const owes = { 'months': [{ name: '2026-11.json' }, { name: '2026-12.json' }], 'months/2026-11.json': { e: { o: { d: '2026-11-25', cat: 'lunch', amt: 550, other: 550, who: '小明', x: 0 } } }, ...m({ ...e('food', 300, '2026-12-23'), other: 90, who: '阿華' }, e('breakfast', 1), e('lunch', 1), e('dinner', 1)) };
 A.equal(run(['check', 'dinner'], EVE, owes).message, '每天 19:50 提醒：小明欠你 NT$550（30 天）。https://yy2525-maker.github.io/MMM1/');

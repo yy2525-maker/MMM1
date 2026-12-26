@@ -124,6 +124,14 @@ self.Backend = (() => {
   }
   const kick = ms => { clearTimeout(timer); timer = setTimeout(sync, ms); };
 
+  // 手機通知：一台裝置一個檔案。sub 給 null 就是刪掉
+  async function savePush(id, sub) {
+    const p = `/contents/push/subs/${id}.json`, branch = localStorage.getItem(BR) || undefined;
+    const sha = await call(p).then(r => r.json()).then(j => j.sha, e => { if (e.code === 'repo') return undefined; throw e; }); // 還沒有這個檔案
+    if (sub) await call(p, { method: 'PUT', body: { message: '開啟手機通知', content: enc(JSON.stringify(sub) + '\n'), sha, branch } });
+    else if (sha) await call(p, { method: 'DELETE', body: { message: '關掉手機通知', sha, branch } });
+  }
+
   // ---- 給 app.js 用 ----
   return {
     async open(cb) {
@@ -144,7 +152,7 @@ self.Backend = (() => {
       put(P, { cats: [], ...read(P), ...patch });
       if (key()) { const q = queue(); q.prefs = { ...q.prefs, ...patch }; put(Q, q); kick(250); }
     },
-    sync,
+    sync, savePush,
     // 檢查金鑰能不能用，能用才留在這台裝置。失敗時丟出 code：form key repo public broad write net limit
     async link(token) {
       token = token.trim(); if (!/^github_pat_\w{20,}$/.test(token)) throw fail('form');

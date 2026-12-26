@@ -421,7 +421,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
   <div class="set"><h2>常買</h2><div id="st-favs"></div></div>
   <div class="set"><h2>常用人</h2><div id="st-people" style="margin-top:6px"></div><div class="inline" style="margin-top:8px"><input id="st-who" maxlength="12" placeholder="新增名字" aria-label="新增常用人"><button type="button" class="ghost" id="st-who-go">加入</button></div></div>
   <div class="set"><h2>同步</h2><p id="st-sync"></p><div class="inline" style="flex-wrap:wrap;margin-top:8px"><button class="solid" id="st-link">連接 GitHub</button><button class="ghost" id="st-now" hidden>現在同步</button><button class="ghost warn" id="st-out" hidden>登出</button></div></div>
-  <div class="set"><h2>提醒</h2><div id="st-rems"></div><div class="rem" id="st-owe"><span>欠款</span><div class="sel"><select id="st-owe-days" aria-label="欠款放多久後提醒"><option value="3">滿 3 天</option><option value="7">滿 7 天</option><option value="14">滿 14 天</option><option value="30">滿 30 天</option></select></div><label class="chk"><input type="checkbox" id="st-owe-on" aria-label="欠款要不要提醒"></label></div><p id="st-rem" class="mute" style="margin-top:8px"></p></div>
+  <div class="set"><h2>提醒</h2><div id="st-rems"></div><div class="rem" id="st-owe"><span>欠款</span><div class="sel"><select id="st-owe-days" aria-label="欠款放多久後提醒"><option value="3">滿 3 天</option><option value="7">滿 7 天</option><option value="14">滿 14 天</option><option value="30">滿 30 天</option></select></div><label class="chk"><input type="checkbox" id="st-owe-on" aria-label="欠款要不要提醒"></label></div><div class="inline" style="align-items:center;margin-top:10px"><span style="flex:1;font-weight:600">手機通知 <span class="mute" id="st-push-say" role="status"></span></span><button type="button" class="ghost" id="st-push-on" hidden>開啟</button></div><p id="st-rem" class="mute" style="margin-top:8px"></p></div>
   <div class="set"><h2>放到 iPhone 主畫面</h2><p>Safari「分享」→「加入主畫面」</p></div>
   <div class="set"><h2>自訂分類</h2><div id="st-cats"></div></div>
   <div class="set" id="st-geo" hidden><h2>記住的店家位置</h2><p class="mute" id="st-geo-n"></p><button class="ghost warn" id="st-geo-clear" style="margin-top:8px">清除</button></div>
@@ -455,6 +455,7 @@ legend,.lab{font-weight:700;font-size:15px;margin-bottom:8px;display:block;paddi
 <script src="logic.js"></script>
 <script src="scan.js"></script>
 <script src="near.js"></script>
+<script src="notify.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

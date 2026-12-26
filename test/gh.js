@@ -28,6 +28,8 @@ module.exports = function (full) {
     }
     if (p === '/git/blobs' && m === 'POST') return empty ? send(409, { message: 'Git Repository is empty.' }) : send(201, { sha: 'x' });
     if (p.startsWith('/git/blobs/')) return g.blobs[p.slice(11)] == null ? send(404, {}) : send(200, g.blobs[p.slice(11)]);
+    if (p.startsWith('/contents/') && m === 'GET') { const sha = g.files[p.slice(10)]; return sha ? send(200, { sha, content: Buffer.from(g.blobs[sha]).toString('base64') }) : send(404, { message: 'Not Found' }); }
+    if (p.startsWith('/contents/') && m === 'DELETE') { const f = p.slice(10); if (JSON.parse(req.postData()).sha !== g.files[f]) return send(409, { message: 'does not match' }); g.set(f, null); return send(200, {}); }
     if (p.startsWith('/contents/') && m === 'PUT') {
       const f = p.slice(10), b = JSON.parse(req.postData()), cur = g.files[f];
       if (cur && !b.sha) return send(422, { message: "sha wasn't supplied" }); if (b.sha && b.sha !== cur) return send(409, { message: 'does not match' });

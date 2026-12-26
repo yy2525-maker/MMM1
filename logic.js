@@ -471,8 +471,12 @@ const L = (() => {
     const list = Object.values(months).flatMap(m => Object.entries(m).filter(([, e]) => !e.x).map(([id, e]) => ({ ...e, id })));
     return { at: me.at, missing: MEALS.filter(m => ask.some(r => r.id === m.id) && s.missing.includes(m.name)).map(m => m.name), budget: last ? s.budget : [], owed: last ? overdue(list, prefs, today) : [] };
   }
+  // 提醒裡欠款和預算的句子（remind() 的結果）
+  const ntd = n => 'NT$' + Math.abs(n).toLocaleString('en-US');
+  const sayOwed = r => r.owed.length ? [`${r.owed.slice(0, 5).map(p => `${p.who || '有人'}欠你 ${ntd(p.amt)}（${p.days} 天）`).join('、')}${r.owed.length > 5 ? ` 等 ${r.owed.length} 人` : ''}。`] : [];
+  const sayBudget = r => r.budget.map(b => b.level === 'over' ? `${b.name}已經超過 ${ntd(b.left)}。` : `${b.name}快到上限，還剩 ${ntd(b.left)}。`);
   function niceMax(v) { if (v <= 0) return 100; const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 4, 5, 10].map(k => k * p).find(x => x >= v); }
 
-  return { CATS, INCOME, isIncome, mine, shares, ate, debts, oweRule, overdue, meters, nearMine, places, parseQr, MEALS, addMonth, dayIn, fixedId, dueFixed, pendingFixed, firstMonth, nextFixed, budget, favKey, frequent, savings, search, status, monthly, reminders, remind, tidy, calc, isCalc, calcNote, ymd, toDate, addDays, dayDiff, wd, md, readDay, guess, guessInvoice, shopKey, sameShop, parseQuick, decode, parseInvoices, findDupes, merge, period, stats, total, niceMax, mealAt };
+  return { CATS, INCOME, isIncome, mine, shares, ate, debts, oweRule, overdue, meters, nearMine, places, parseQr, MEALS, sayOwed, sayBudget, addMonth, dayIn, fixedId, dueFixed, pendingFixed, firstMonth, nextFixed, budget, favKey, frequent, savings, search, status, monthly, reminders, remind, tidy, calc, isCalc, calcNote, ymd, toDate, addDays, dayDiff, wd, md, readDay, guess, guessInvoice, shopKey, sameShop, parseQuick, decode, parseInvoices, findDupes, merge, period, stats, total, niceMax, mealAt };
 })();
 if (typeof module !== 'undefined') module.exports = L;

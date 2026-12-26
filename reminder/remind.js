@@ -21,22 +21,27 @@ function load(day, which) { // which：要讀哪幾個月，給函式就看設�
   const yms = typeof which === 'function' ? which(prefs) : which || [day.slice(0, 7)];
   return { months: Object.fromEntries(yms.map(ym => [ym, file(`months/${ym}.json`)?.e || {}])), prefs, plan: file(PLAN) || {} };
 }
-function savePlan(prefs) {
+function change(edit, message) { // 抓一份紀錄儲存庫，改一個檔案推回去
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jz-')), git = (...a) => { const r = spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', timeout: 60000 }); if (r.status) throw new Error(`git ${a[0]}：${r.stderr.trim().slice(0, 300)}`); return r.stdout; };
   try {
     for (let n = 1; ; n++) { // 手機剛好也在存的話會被退回，拿最新的再來一次
       try {
         fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir);
         git('clone', '-q', '--depth', '1', URL, '.');
-        const f = path.join(dir, PLAN), plan = JSON.parse(fs.readFileSync(f, 'utf8'));
-        for (const r of L.reminders(prefs)) Object.assign(plan[r.id], { at: r.at, on: r.on });
-        fs.writeFileSync(f, JSON.stringify(plan, null, 1) + '\n');
-        if (git('status', '--porcelain')) { git('add', PLAN); git('-c', 'user.name=Claude', '-c', 'user.email=noreply@anthropic.com', 'commit', '-q', '-m', '套用新的提醒時間'); git('push', '-q', 'origin', 'HEAD'); }
-        return plan;
+        const [file, out] = edit(dir);
+        if (git('status', '--porcelain')) { git('add', file); git('-c', 'user.name=Claude', '-c', 'user.email=noreply@anthropic.com', 'commit', '-q', '-m', message); git('push', '-q', 'origin', 'HEAD'); }
+        return out;
       } catch (e) { if (n === 3) throw e; }
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); } // 裡面有紀錄，用完就刪
 }
+const savePlan = prefs => change(dir => {
+  const f = path.join(dir, PLAN), plan = JSON.parse(fs.readFileSync(f, 'utf8'));
+  for (const r of L.reminders(prefs)) Object.assign(plan[r.id], { at: r.at, on: r.on });
+  fs.writeFileSync(f, JSON.stringify(plan, null, 1) + '\n');
+  return [PLAN, plan];
+}, '套用新的提醒時間');
+const poke = () => change(dir => { fs.mkdirSync(path.join(dir, 'push'), { recursive: true }); fs.writeFileSync(path.join(dir, 'push/go'), new Date().toISOString() + '\n'); return ['push/go']; }, '傳手機通知');
 const money = n => 'NT$' + Math.abs(n).toLocaleString('en-US');
 
 const [, , cmd, id] = process.argv;
@@ -71,9 +76,12 @@ if (cmd === 'month') {
     if (r?.at && late(clock) >= late(r.at)) { // 時間改到今天晚一點的話先不說，排程改好後會再叫一次
       const say = [];
       if (r.missing.length) say.push(`${r.missing.join('、')}還沒記。`);
-      if (r.owed.length) say.push(`${r.owed.slice(0, 5).map(p => `${p.who || '有人'}欠你 ${money(p.amt)}（${p.days} 天）`).join('、')}${r.owed.length > 5 ? ` 等 ${r.owed.length} 人` : ''}。`);
-      for (const b of r.budget) say.push(b.level === 'over' ? `${b.name}已經超過 ${money(b.left)}。` : `${b.name}快到上限，還剩 ${money(b.left)}。`);
-      if (say.length) out.message = `每天 ${r.at} 提醒：${say.join('')}${SITE}`;
+      say.push(...L.sayOwed(r), ...L.sayBudget(r));
+      if (say.length) {
+        out.message = `每天 ${r.at} 提醒：${say.join('')}${SITE}`;
+        // 有開手機通知的話，順便叫 GitHub 傳（GitHub 自己的排程常常晚好幾個小時）
+        try { if (api(`repos/${REPO}/contents/push/subs`)) poke(); } catch (e) { out.error = `手機通知沒叫到：${e.message}`; }
+      }
     }
   }
   console.log(JSON.stringify(out, null, 1));
